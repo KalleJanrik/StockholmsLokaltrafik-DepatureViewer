@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SL Bus Tracker</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f1117;
+      color: #e8eaf0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Top bar ── */
+    #topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+      gap: 12px;
+    }
+
+    #stop-name {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #line-badge {
+      background: #1877c8;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+
+    #clock {
+      font-size: 1.1rem;
+      color: #8b8fa8;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    /* ── Main layout ── */
+    #main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Map ── */
+    #map {
+      flex: 1;
+    }
+
+    /* ── Departures panel ── */
+    #departures-panel {
+      width: 260px;
+      background: #1a1d27;
+      border-left: 1px solid #2a2d3a;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      overflow-y: auto;
+    }
+
+    #departures-panel h2 {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6b6f88;
+      padding: 12px 14px 8px;
+      border-bottom: 1px solid #2a2d3a;
+    }
+
+    .departure {
+      padding: 12px 14px;
+      border-bottom: 1px solid #22253a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dep-line {
+      background: #1877c8;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.95rem;
+      padding: 4px 8px;
+      border-radius: 5px;
+      min-width: 38px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .dep-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dep-destination {
+      font-size: 0.85rem;
+      color: #c8cce0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dep-time {
+      font-size: 1.5rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      line-height: 1;
+    }
+
+    .dep-time.now { color: #f04a4a; }
+    .dep-time.soon { color: #f5a623; }
+    .dep-time.ok { color: #4ade80; }
+
+    .dep-state {
+      font-size: 0.68rem;
+      color: #6b6f88;
+      margin-top: 2px;
+    }
+
+    .dep-state.delayed { color: #f5a623; }
+
+    #no-departures {
+      padding: 20px 14px;
+      color: #6b6f88;
+      font-size: 0.85rem;
+    }
+
+    /* ── Status bar ── */
+    #statusbar {
+      padding: 4px 12px;
+      background: #131520;
+      font-size: 0.7rem;
+      color: #45485e;
+      flex-shrink: 0;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* ── Leaflet custom markers ── */
+    .stop-marker-icon {
+      background: #1877c8;
+      border: 3px solid #fff;
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      box-shadow: 0 0 0 3px rgba(24,119,200,0.4);
+    }
+
+    .bus-marker-icon {
+      background: #f5a623;
+      border: 2px solid #fff;
+      border-radius: 4px;
+      width: 14px;
+      height: 14px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    }
+
+    .bus-marker-icon.highlighted {
+      background: #4ade80;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 4px rgba(74,222,128,0.35);
+    }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <span id="stop-name">Laddar…</span>
+  <span id="line-badge" style="display:none"></span>
+  <span id="clock"></span>
+</div>
+
+<div id="main">
+  <div id="map"></div>
+  <div id="departures-panel">
+    <h2>Nästa avgångar</h2>
+    <div id="departure-list">
+      <div id="no-departures">Laddar avgångar…</div>
+    </div>
+  </div>
+</div>
+
+<div id="statusbar">
+  <span id="status-left">SL Transport API</span>
+  <span id="status-right">Uppdaterar…</span>
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+  let map, stopMarker, vehicleLayer;
+  let config = {};
+  let stopInfo = null;
+
+  // ── Clock ──────────────────────────────────────────────────────────────────
+  function tickClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      now.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  setInterval(tickClock, 1000);
+  tickClock();
+
+  // ── Map init ──────────────────────────────────────────────────────────────
+  function initMap(lat, lon) {
+    map = L.map('map', { zoomControl: true, attributionControl: true });
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '© OpenStreetMap, © CARTO',
+      maxZoom: 19,
+    }).addTo(map);
+
+    // Stop marker
+    const stopIcon = L.divIcon({ className: 'stop-marker-icon', iconSize: [18, 18], iconAnchor: [9, 9] });
+    stopMarker = L.marker([lat, lon], { icon: stopIcon })
+      .addTo(map)
+      .bindPopup(`<b>${stopInfo?.name || 'Din hållplats'}</b>`, { className: 'stop-popup' });
+
+    // Vehicle layer group
+    vehicleLayer = L.layerGroup().addTo(map);
+
+    map.setView([lat, lon], 15);
+  }
+
+  // ── Load config ───────────────────────────────────────────────────────────
+  async function loadConfig() {
+    const r = await fetch('/api/config');
+    config = await r.json();
+
+    if (config.lineDesignation) {
+      const badge = document.getElementById('line-badge');
+      badge.textContent = config.lineDesignation;
+      badge.style.display = '';
+    }
+
+    document.getElementById('status-left').textContent =
+      config.hasVehicleTracking ? 'SL Transport API + GTFS-RT' : 'SL Transport API (lägg till TRAFIKLAB_API_KEY för fordonsspårning)';
+  }
+
+  // ── Load stop info ────────────────────────────────────────────────────────
+  async function loadStop() {
+    const r = await fetch('/api/site');
+    if (!r.ok) {
+      document.getElementById('stop-name').textContent = 'Hållplats hittades inte';
+      return;
+    }
+    stopInfo = await r.json();
+    document.getElementById('stop-name').textContent = stopInfo.name || `Hållplats ${stopInfo.id}`;
+
+    if (stopInfo.lat && stopInfo.lon) {
+      initMap(stopInfo.lat, stopInfo.lon);
+    } else {
+      // Default to Stockholm center if no coordinates
+      initMap(59.3293, 18.0686);
+    }
+  }
+
+  // ── Format minutes ────────────────────────────────────────────────────────
+  function formatMinutes(seconds) {
+    if (seconds <= 30) return 'Nu';
+    if (seconds < 60) return '<1 min';
+    return `${Math.round(seconds / 60)} min`;
+  }
+
+  function minuteClass(seconds) {
+    if (seconds <= 60) return 'now';
+    if (seconds <= 180) return 'soon';
+    return 'ok';
+  }
+
+  // ── Load departures ───────────────────────────────────────────────────────
+  async function loadDepartures() {
+    try {
+      const r = await fetch('/api/departures');
+      const deps = await r.json();
+      const list = document.getElementById('departure-list');
+
+      if (!deps.length) {
+        list.innerHTML = '<div id="no-departures">Inga avgångar hittades</div>';
+        return;
+      }
+
+      list.innerHTML = deps.map(d => {
+        const secs = d.seconds_until;
+        const timeStr = formatMinutes(secs);
+        const cls = minuteClass(secs);
+        const isDelayed = d.expected && d.scheduled && d.expected !== d.scheduled && secs > 0;
+
+        const modeColor = {
+          BUS: '#1877c8',
+          METRO: '#e31e24',
+          TRAM: '#4caf50',
+          TRAIN: '#9c27b0',
+          FERRY: '#00bcd4',
+        }[d.line?.transport_mode] || '#1877c8';
+
+        return `
+          <div class="departure">
+            <div class="dep-line" style="background:${modeColor}">${d.line?.designation || '?'}</div>
+            <div class="dep-info">
+              <div class="dep-destination">${d.destination || d.direction || '—'}</div>
+              <div class="dep-time ${cls}">${timeStr}</div>
+              <div class="dep-state ${isDelayed ? 'delayed' : ''}">
+                ${isDelayed ? 'Försenad · ' : ''}${d.stop_point?.name || d.stop_area?.name || ''}
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+    } catch (e) {
+      document.getElementById('departure-list').innerHTML =
+        `<div id="no-departures">Fel: ${e.message}</div>`;
+    }
+  }
+
+  // ── Load vehicle positions ────────────────────────────────────────────────
+  async function loadVehicles() {
+    if (!config.hasVehicleTracking || !vehicleLayer) return;
+
+    try {
+      const r = await fetch('/api/vehicles');
+      const data = await r.json();
+      vehicleLayer.clearLayers();
+
+      (data.vehicles || []).forEach(v => {
+        const icon = L.divIcon({
+          className: `bus-marker-icon`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        });
+
+        L.marker([v.lat, v.lon], { icon })
+          .addTo(vehicleLayer)
+          .bindPopup(`<b>Linje ${v.label || v.routeId}</b><br>${Math.round(v.speed * 3.6 || 0)} km/h`);
+      });
+
+      document.getElementById('status-right').textContent =
+        `${data.vehicles?.length || 0} fordon · uppdaterad ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+
+    } catch (e) {
+      // Non-fatal, skip
+    }
+  }
+
+  // ── Refresh cycle ─────────────────────────────────────────────────────────
+  async function refresh() {
+    await loadDepartures();
+    await loadVehicles();
+    document.getElementById('status-right').textContent =
+      `Uppdaterad ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────
+  (async () => {
+    await loadConfig();
+    await loadStop();
+    await refresh();
+    setInterval(refresh, 15000);
+  })();
+</script>
+</body>
+</html>
