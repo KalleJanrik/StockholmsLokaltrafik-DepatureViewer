@@ -14,7 +14,12 @@ const SITE_ID          = process.env.SITE_ID || '9192';
 const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
-// DIRECTION_ID: 0 or 1 to filter buses by GTFS direction (omit to show both directions)
+// DIRECTION_CODE: SL Transport API direction (1 or 2) — filters departure board.
+// Set by the setup wizard via URL param; can also be set in .env as a server-wide default.
+const DIRECTION_CODE = (process.env.DIRECTION_CODE !== undefined && process.env.DIRECTION_CODE !== '')
+  ? parseInt(process.env.DIRECTION_CODE, 10) : null;
+// DIRECTION_ID: GTFS direction (0 or 1) — filters vehicle positions on the map.
+// Advanced use only; set in .env, not exposed via setup wizard.
 const DIRECTION_ID = (process.env.DIRECTION_ID !== undefined && process.env.DIRECTION_ID !== '')
   ? parseInt(process.env.DIRECTION_ID, 10) : -1;
 
@@ -24,11 +29,15 @@ const SL_BASE = 'https://transport.integration.sl.se/v1';
 // Lets URL query params override env defaults so one server can power
 // multiple Home Assistant cards for different stops / lines.
 function getParams(req) {
+  // directionCode: SL Transport API direction_code (1 or 2). Set by setup wizard via URL param.
+  // directionId:   GTFS direction_id (0 or 1). Advanced use only, comes from .env DIRECTION_ID.
+  const directionCode = (req.query.directionCode !== undefined && req.query.directionCode !== '')
+    ? parseInt(req.query.directionCode, 10) : DIRECTION_CODE;
   return {
-    siteId:      req.query.siteId      || SITE_ID,
-    line:        req.query.line        || LINE_DESIGNATION,
-    directionId: (req.query.directionId !== undefined && req.query.directionId !== '')
-                   ? parseInt(req.query.directionId, 10) : DIRECTION_ID,
+    siteId:        req.query.siteId || SITE_ID,
+    line:          req.query.line   || LINE_DESIGNATION,
+    directionCode,       // SL API: 1 or 2 — used for departure filtering
+    directionId: DIRECTION_ID, // GTFS: 0 or 1 — used for vehicle filtering (env only)
   };
 }
 
@@ -295,7 +304,7 @@ async function fetchAllVehicles() {
 
 // ── /api/config ───────────────────────────────────────────────────────────────
 app.get('/api/config', (req, res) => {
-  const { siteId, line, directionId } = getParams(req);
+  const { siteId, line, directionCode, directionId } = getParams(req);
   res.json({
     siteId,
     lineDesignation: line,
@@ -303,7 +312,8 @@ app.get('/api/config', (req, res) => {
     matchingMethod: tripToLine.size > 0 ? 'gtfs-static' : 'osm-proximity',
     gtfsTrips: tripToLine.size,
     routePointCount: routeCache.get(line)?.points?.length ?? 0,
-    directionId,
+    directionCode,   // SL API direction (1 or 2) — for departure filtering
+    directionId,     // GTFS direction (0 or 1) — for vehicle filtering (env only)
   });
 });
 
@@ -322,7 +332,7 @@ app.get('/api/site', async (req, res) => {
 
 // ── /api/departures ───────────────────────────────────────────────────────────
 app.get('/api/departures', async (req, res) => {
-  const { siteId, line, directionId } = getParams(req);
+  const { siteId, line, directionCode } = getParams(req);
   try {
     const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`, { timeout: 10_000 });
     if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
@@ -331,12 +341,10 @@ app.get('/api/departures', async (req, res) => {
 
     if (line) deps = deps.filter(d => d.line?.designation === line);
 
-    // SL direction_code is 1-based: directionId 0 → code 1, directionId 1 → code 2
-    // Fall back to unfiltered if direction filtering produces nothing
-    // (e.g. stop only has one direction or API omits direction_code).
-    if (directionId >= 0) {
-      const targetCode = directionId + 1;
-      const byDir = deps.filter(d => d.direction_code == null || d.direction_code == targetCode);
+    // directionCode is the SL Transport API direction_code (1 or 2) — used directly, no conversion.
+    // Fall back to unfiltered if filtering produces nothing (stop only serves one direction, etc.)
+    if (directionCode != null) {
+      const byDir = deps.filter(d => d.direction_code == null || d.direction_code == directionCode);
       if (byDir.length > 0) deps = byDir;
     }
 
@@ -449,9 +457,9 @@ app.get('/api/stop-info', async (req, res) => {
       .map(l => ({
         designation: l.designation,
         mode: l.mode,
-        // direction_code 1→directionId 0, code 2→directionId 1
+        // directionCode is the raw SL direction_code (1 or 2) — not converted to GTFS direction_id
         directions: Array.from(l.directions.entries()).map(([code, dest]) => ({
-          directionId: code - 1,
+          directionCode: code,
           destination: dest,
         })),
       }));

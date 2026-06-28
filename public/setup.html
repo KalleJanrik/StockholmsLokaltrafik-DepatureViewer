@@ -352,10 +352,10 @@
 
 <script>
   // ── State ──────────────────────────────────────────────────────────────────
-  let selectedStop = null;   // { id, name }
-  let stopLines = [];        // [{ designation, mode, directions }]
+  let selectedStop = null;      // { id, name }
+  let stopLines = [];           // [{ designation, mode, directions }]
   let selectedLine = null;
-  let selectedDirId = null;  // null = both, 0 or 1
+  let selectedDirCode = null;   // null = both, 1 or 2 (SL direction_code, not GTFS direction_id)
 
   // ── Stop search ───────────────────────────────────────────────────────────
   const searchInput = document.getElementById('stop-search');
@@ -433,7 +433,7 @@
   async function selectStop(id, name) {
     selectedStop = { id, name };
     selectedLine = null;
-    selectedDirId = null;
+    selectedDirCode = null;
 
     // Update UI
     searchResults.style.display = 'none';
@@ -462,7 +462,7 @@
   function clearStop() {
     selectedStop = null;
     selectedLine = null;
-    selectedDirId = null;
+    selectedDirCode = null;
     searchInput.style.display = '';
     searchInput.value = '';
     document.getElementById('selected-stop').style.display = 'none';
@@ -511,7 +511,7 @@
 
   function selectLine(designation) {
     selectedLine = stopLines.find(l => l.designation === designation);
-    selectedDirId = null;
+    selectedDirCode = null;
 
     // Highlight selected button
     document.querySelectorAll('.line-btn').forEach(b => {
@@ -530,16 +530,16 @@
     const wrap = document.getElementById('directions-wrap');
     const dirs = selectedLine?.directions || [];
 
-    // Use data-dir-id to avoid inline-onclick issues; use "both" sentinel for null
+    // data-dir-code holds the raw SL direction_code (1 or 2) — no conversion to GTFS needed
     const btns = dirs.map(d =>
-      `<button class="dir-btn" data-dir-id="${d.directionId}">
-        <span class="dir-label">Riktning ${d.directionId}</span>
-        <span class="dir-dest">→ ${d.destination || '(okänd)'}</span>
+      `<button class="dir-btn" data-dir-code="${d.directionCode}">
+        <span class="dir-label">Mot</span>
+        <span class="dir-dest">→ ${d.destination || '(okänd destination)'}</span>
       </button>`
     ).join('');
 
     wrap.innerHTML = btns +
-      `<button class="dir-btn dir-btn-both" data-dir-id="both">
+      `<button class="dir-btn dir-btn-both" data-dir-code="both">
         <span class="dir-label">Båda</span>
         <span class="dir-dest" style="color:#6b6f88">Visa alla riktningar</span>
       </button>`;
@@ -547,20 +547,19 @@
 
   // Click via event delegation on #directions-wrap
   document.getElementById('directions-wrap').addEventListener('click', e => {
-    const btn = e.target.closest('.dir-btn[data-dir-id]');
+    const btn = e.target.closest('.dir-btn[data-dir-code]');
     if (btn) {
-      const raw = btn.dataset.dirId;
+      const raw = btn.dataset.dirCode;
       selectDirection(raw === 'both' ? null : Number(raw));
     }
   });
 
-  function selectDirection(dirId) {
-    selectedDirId = dirId;
-    document.querySelectorAll('.dir-btn').forEach((b, i) => {
-      const dirs = selectedLine?.directions || [];
-      const isMatch = dirId === null
+  function selectDirection(dirCode) {
+    selectedDirCode = dirCode;
+    document.querySelectorAll('.dir-btn').forEach(b => {
+      const isMatch = dirCode === null
         ? b.classList.contains('dir-btn-both')
-        : i < dirs.length && dirs[i].directionId === dirId;
+        : Number(b.dataset.dirCode) === dirCode;
       b.classList.toggle('selected', isMatch);
     });
     document.getElementById('num-3').classList.add('done');
@@ -573,14 +572,15 @@
   function renderOutput() {
     const { id: siteId, name: stopName } = selectedStop;
     const line = selectedLine.designation;
-    const dirLine = selectedDirId !== null ? `\nDIRECTION_ID=${selectedDirId}` : '';
+    // directionCode is SL direction_code (1 or 2) — filters departures in the right direction
+    const dirLine = selectedDirCode !== null ? `\nDIRECTION_CODE=${selectedDirCode}` : '';
 
     const envText =
       `# Stop: ${stopName}\nSITE_ID=${siteId}\nLINE_DESIGNATION=${line}${dirLine}`;
     document.getElementById('env-block').textContent = envText;
 
     const params = new URLSearchParams({ siteId, line });
-    if (selectedDirId !== null) params.set('directionId', selectedDirId);
+    if (selectedDirCode !== null) params.set('directionCode', selectedDirCode);
     const url = `${location.origin}/?${params}`;
     document.getElementById('url-block').textContent = url;
     document.getElementById('open-link').href = url;
