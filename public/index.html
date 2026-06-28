@@ -227,10 +227,23 @@
 
 <div id="statusbar">
   <span id="status-left">SL Transport API</span>
+  <span><a href="/setup.html" style="color:#45485e;text-decoration:none" title="Konfigurera hållplats och linje">⚙ Konfigurera</a></span>
   <span id="status-right">Uppdaterar…</span>
 </div>
 
 <script>
+  // ── URL params (override .env defaults per-request) ───────────────────────
+  const _up = new URLSearchParams(location.search);
+  function apiUrl(path, extra) {
+    const p = new URLSearchParams();
+    if (_up.get('siteId'))      p.set('siteId',      _up.get('siteId'));
+    if (_up.get('line'))        p.set('line',        _up.get('line'));
+    if (_up.get('directionId')) p.set('directionId', _up.get('directionId'));
+    if (extra) Object.entries(extra).forEach(([k, v]) => p.set(k, v));
+    const qs = p.toString();
+    return qs ? `${path}?${qs}` : path;
+  }
+
   // ── State ──────────────────────────────────────────────────────────────────
   let map, stopMarker, vehicleLayer, allVehicleLayer, routeLayer;
   let config = {};
@@ -281,7 +294,7 @@
   async function loadRoute() {
     if (!map) return;
     try {
-      const r = await fetch('/api/route');
+      const r = await fetch(apiUrl('/api/route'));
       const data = await r.json();
       routeLayer.clearLayers();
       if (data.segments && data.segments.length > 0) {
@@ -299,7 +312,7 @@
 
   // ── Load config ───────────────────────────────────────────────────────────
   async function loadConfig() {
-    const r = await fetch('/api/config');
+    const r = await fetch(apiUrl('/api/config'));
     config = await r.json();
 
     if (config.lineDesignation) {
@@ -343,7 +356,7 @@
 
   // ── Load stop info ────────────────────────────────────────────────────────
   async function loadStop() {
-    const r = await fetch('/api/site');
+    const r = await fetch(apiUrl('/api/site'));
     if (!r.ok) {
       document.getElementById('stop-name').textContent = 'Hållplats hittades inte';
       return;
@@ -375,7 +388,7 @@
   // ── Load departures ───────────────────────────────────────────────────────
   async function loadDepartures() {
     try {
-      const r = await fetch('/api/departures');
+      const r = await fetch(apiUrl('/api/departures'));
       const deps = await r.json();
       const list = document.getElementById('departure-list');
 
@@ -453,7 +466,7 @@
     if (!config.hasVehicleTracking || !vehicleLayer) return;
 
     try {
-      const r = await fetch('/api/vehicles');
+      const r = await fetch(apiUrl('/api/vehicles'));
       const data = await r.json();
       vehicleLayer.clearLayers();
 
@@ -482,7 +495,7 @@
   async function loadAllVehicles() {
     if (!config.hasVehicleTracking || !allVehicleLayer || !allBusesVisible) return;
     try {
-      const r = await fetch('/api/vehicles?all=1');
+      const r = await fetch(apiUrl('/api/vehicles', { all: '1' }));
       const data = await r.json();
       allVehicleLayer.clearLayers();
       (data.vehicles || []).forEach(v => {

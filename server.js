@@ -20,6 +20,36 @@ const DIRECTION_ID = (process.env.DIRECTION_ID !== undefined && process.env.DIRE
 
 const SL_BASE = 'https://transport.integration.sl.se/v1';
 
+// ── Per-request param helper ──────────────────────────────────────────────────
+// Lets URL query params override env defaults so one server can power
+// multiple Home Assistant cards for different stops / lines.
+function getParams(req) {
+  return {
+    siteId:      req.query.siteId      || SITE_ID,
+    line:        req.query.line        || LINE_DESIGNATION,
+    directionId: (req.query.directionId !== undefined && req.query.directionId !== '')
+                   ? parseInt(req.query.directionId, 10) : DIRECTION_ID,
+  };
+}
+
+// ── SL sites cache (used for stop search) ────────────────────────────────────
+let sitesCache = null;
+let sitesCacheTime = 0;
+
+async function getSites() {
+  if (sitesCache && Date.now() - sitesCacheTime < 3_600_000) return sitesCache;
+  console.log('[SL sites] Fetching all stops…');
+  const r = await fetch(`${SL_BASE}/sites?expand=false`);
+  if (!r.ok) throw new Error(`SL sites HTTP ${r.status}`);
+  const raw = await r.json();
+  // API may return a plain array or a wrapped object
+  const arr = Array.isArray(raw) ? raw : (raw.data ?? raw.sites ?? raw.ResponseData ?? Object.values(raw).find(Array.isArray) ?? []);
+  console.log(`[SL sites] ${arr.length} stops loaded ✓`);
+  sitesCache = arr;
+  sitesCacheTime = Date.now();
+  return sitesCache;
+}
+
 // ── GTFS static trip → line lookup ───────────────────────────────────────────
 // When available, gives exact matching (tripId → "188").
 // Falls back to OSM proximity when static key returns 403.
@@ -99,22 +129,18 @@ async function buildStaticLookup() {
 }
 
 // ── OSM route shape ───────────────────────────────────────────────────────────
-// Fetches the polyline of the configured line from OpenStreetMap (Overpass API).
-// No API key required. Refreshed once per 24 h.
-// Used to filter GTFS-RT vehicles by proximity instead of relying on route_id
-// (which SL doesn't populate for most vehicles).
+// Cached per line so multiple lines (via URL params) can be served from one server.
+// Also used to proximity-filter GTFS-RT vehicles when static GTFS is not loaded.
 
-let routePolylines = [];   // array of [lat,lon] arrays, one per OSM way segment
-let routePoints = [];      // flat array of [lat,lon] for proximity checks
-let routeFetchTime = 0;
+const routeCache = new Map(); // lineRef → { segments, points, fetchTime }
 const ROUTE_TTL = 24 * 60 * 60 * 1000;
 
 async function fetchRouteShape(lineRef) {
   if (!lineRef) return;
-  if (Date.now() - routeFetchTime < ROUTE_TTL && routePoints.length > 0) return;
+  const cached = routeCache.get(lineRef);
+  if (cached && Date.now() - cached.fetchTime < ROUTE_TTL) return;
 
   console.log(`[OSM] Fetching route shape for line ${lineRef}…`);
-  // Query: SL bus route relations with this ref number in Stockholm area
   const query = `
 [out:json][timeout:30];
 (
@@ -153,9 +179,7 @@ out geom;
     if (flat.length === 0) {
       console.warn(`[OSM] No geometry found for line ${lineRef} — vehicles will not be geo-filtered`);
     } else {
-      routePolylines = segments;
-      routePoints = flat;
-      routeFetchTime = Date.now();
+      routeCache.set(lineRef, { segments, points: flat, fetchTime: Date.now() });
       console.log(`[OSM] Line ${lineRef}: ${segments.length} segments, ${flat.length} unique points ✓`);
     }
   } catch (err) {
@@ -174,13 +198,14 @@ function ptToSegDist(lat, lon, lat1, lon1, lat2, lon2) {
   const t = lenSq > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq)) : 0;
   const ex = px - t * dx;
   const ey = py - t * dy;
-  const R = 111_320; // metres per degree latitude
+  const R = 111_320;
   return Math.sqrt(ex * ex * cosLat * cosLat + ey * ey) * R;
 }
 
-function isNearRoute(lat, lon, maxMeters = 120) {
-  if (routePolylines.length === 0) return true; // no shape yet, let everything through
-  for (const seg of routePolylines) {
+function isNearRoute(lat, lon, lineRef = LINE_DESIGNATION, maxMeters = 120) {
+  const cached = routeCache.get(lineRef);
+  if (!cached) return true; // no shape yet, let everything through
+  for (const seg of cached.segments) {
     for (let i = 0; i < seg.length - 1; i++) {
       if (ptToSegDist(lat, lon, seg[i][0], seg[i][1], seg[i+1][0], seg[i+1][1]) < maxMeters) {
         return true;
@@ -204,18 +229,18 @@ function matchesLineExact(vehicle, lineDesignation) {
   );
 }
 
-function matchesLine(vehicle, lineDesignation) {
+function matchesLine(vehicle, lineDesignation, directionId = DIRECTION_ID) {
   if (!lineDesignation) return true;
   // Line match
   let lineMatches;
   if (tripToLine.size > 0) {
     lineMatches = matchesLineExact(vehicle, lineDesignation);
   } else {
-    lineMatches = matchesLineExact(vehicle, lineDesignation) || isNearRoute(vehicle.lat, vehicle.lon);
+    lineMatches = matchesLineExact(vehicle, lineDesignation) || isNearRoute(vehicle.lat, vehicle.lon, lineDesignation);
   }
   if (!lineMatches) return false;
-  // Direction filter (only applied when DIRECTION_ID is set and vehicle has direction info)
-  if (DIRECTION_ID >= 0 && vehicle.direction >= 0 && vehicle.direction !== DIRECTION_ID) return false;
+  // Direction filter (only applied when directionId is set and vehicle has direction info)
+  if (directionId >= 0 && vehicle.direction >= 0 && vehicle.direction !== directionId) return false;
   return true;
 }
 
@@ -270,25 +295,25 @@ async function fetchAllVehicles() {
 
 // ── /api/config ───────────────────────────────────────────────────────────────
 app.get('/api/config', (req, res) => {
+  const { siteId, line, directionId } = getParams(req);
   res.json({
-    siteId: SITE_ID,
-    lineDesignation: LINE_DESIGNATION,
+    siteId,
+    lineDesignation: line,
     hasVehicleTracking: !!TRAFIKLAB_REALTIME_KEY,
     matchingMethod: tripToLine.size > 0 ? 'gtfs-static' : 'osm-proximity',
     gtfsTrips: tripToLine.size,
-    routePointCount: routePoints.length,
-    directionId: DIRECTION_ID,
+    routePointCount: routeCache.get(line)?.points?.length ?? 0,
+    directionId,
   });
 });
 
 // ── /api/site ─────────────────────────────────────────────────────────────────
 app.get('/api/site', async (req, res) => {
+  const { siteId } = getParams(req);
   try {
-    const r = await fetch(`${SL_BASE}/sites?expand=false`);
-    if (!r.ok) throw new Error(`SL sites HTTP ${r.status}`);
-    const sites = await r.json();
-    const site = sites.find(s => String(s.id) === String(SITE_ID));
-    if (!site) return res.status(404).json({ error: `Site ${SITE_ID} not found` });
+    const sites = await getSites();
+    const site = sites.find(s => String(s.id) === String(siteId));
+    if (!site) return res.status(404).json({ error: `Site ${siteId} not found` });
     res.json(site);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -297,13 +322,23 @@ app.get('/api/site', async (req, res) => {
 
 // ── /api/departures ───────────────────────────────────────────────────────────
 app.get('/api/departures', async (req, res) => {
+  const { siteId, line, directionId } = getParams(req);
   try {
-    const r = await fetch(`${SL_BASE}/sites/${SITE_ID}/departures`);
+    const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`, { timeout: 10_000 });
     if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
     const data = await r.json();
     let deps = data.departures || [];
 
-    if (LINE_DESIGNATION) deps = deps.filter(d => d.line?.designation === LINE_DESIGNATION);
+    if (line) deps = deps.filter(d => d.line?.designation === line);
+
+    // SL direction_code is 1-based: directionId 0 → code 1, directionId 1 → code 2
+    // Fall back to unfiltered if direction filtering produces nothing
+    // (e.g. stop only has one direction or API omits direction_code).
+    if (directionId >= 0) {
+      const targetCode = directionId + 1;
+      const byDir = deps.filter(d => d.direction_code == null || d.direction_code == targetCode);
+      if (byDir.length > 0) deps = byDir;
+    }
 
     const now = new Date();
     deps = deps.map(d => {
@@ -318,9 +353,16 @@ app.get('/api/departures', async (req, res) => {
 });
 
 // ── /api/route ────────────────────────────────────────────────────────────────
-// Returns the route polyline for the frontend to draw on the map
-app.get('/api/route', (req, res) => {
-  res.json({ segments: routePolylines, pointCount: routePoints.length });
+// Returns the route polyline for the requested line.
+// Fetches from OSM on demand and caches per line for 24 h.
+app.get('/api/route', async (req, res) => {
+  const { line } = getParams(req);
+  if (!line) return res.json({ segments: [], pointCount: 0 });
+  if (!routeCache.has(line)) {
+    await fetchRouteShape(line); // fetch & cache if not yet loaded
+  }
+  const cached = routeCache.get(line);
+  res.json({ segments: cached?.segments ?? [], pointCount: cached?.points?.length ?? 0 });
 });
 
 // ── /api/vehicles ─────────────────────────────────────────────────────────────
@@ -329,11 +371,12 @@ app.get('/api/vehicles', async (req, res) => {
   if (!TRAFIKLAB_REALTIME_KEY) {
     return res.json({ vehicles: [], message: 'No TRAFIKLAB_REALTIME_KEY set in .env' });
   }
+  const { line, directionId } = getParams(req);
   try {
     const all = await fetchAllVehicles();
     const showAll = req.query.all === '1';
-    const vehicles = (!showAll && LINE_DESIGNATION) ? all.filter(v => matchesLine(v, LINE_DESIGNATION)) : all;
-    res.json({ vehicles, total: all.length, routePointCount: routePoints.length });
+    const vehicles = (!showAll && line) ? all.filter(v => matchesLine(v, line, directionId)) : all;
+    res.json({ vehicles, total: all.length, routePointCount: routeCache.get(line)?.points?.length ?? 0 });
   } catch (err) {
     res.status(500).json({ error: err.message, vehicles: [] });
   }
@@ -348,12 +391,72 @@ app.get('/api/vehicles/debug', async (req, res) => {
     res.json({
       matchingMethod: tripToLine.size > 0 ? 'gtfs-static (exact)' : 'osm-proximity (fallback)',
       gtfsTrips: tripToLine.size,
-      routePointCount: routePoints.length,
+      routePointCount: routeCache.get(LINE_DESIGNATION)?.points?.length ?? 0,
       totalVehicles: all.length,
       currentLineDesignation: LINE_DESIGNATION || '(not set)',
       matchedVehicles: matched.length,
       matchedSample: matched.slice(0, 5),
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── /api/search?q=<name> ──────────────────────────────────────────────────────
+// Returns up to 15 SL stops whose name contains the query string.
+app.get('/api/search', async (req, res) => {
+  const q = (req.query.q || '').toLowerCase().trim();
+  if (q.length < 2) return res.json([]);
+  try {
+    const sites = await getSites();
+    const matches = sites
+      .filter(s => s.name?.toLowerCase().includes(q))
+      .slice(0, 15)
+      .map(s => ({ id: s.id, name: s.name }));
+    res.json(matches);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── /api/stop-info?siteId=<id> ────────────────────────────────────────────────
+// Returns lines and their directions (with real destination names) for a stop.
+app.get('/api/stop-info', async (req, res) => {
+  const siteId = req.query.siteId;
+  if (!siteId) return res.status(400).json({ error: 'siteId required' });
+  try {
+    const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`);
+    if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
+    const data = await r.json();
+    const deps = data.departures || [];
+
+    const linesMap = new Map();
+    for (const d of deps) {
+      const key = d.line?.designation;
+      if (!key) continue;
+      if (!linesMap.has(key)) {
+        linesMap.set(key, { designation: key, mode: d.line?.transport_mode, directions: new Map() });
+      }
+      const code = d.direction_code;
+      const dest = d.destination || d.direction || '';
+      if (code != null && !linesMap.get(key).directions.has(code)) {
+        linesMap.get(key).directions.set(code, dest);
+      }
+    }
+
+    const lines = Array.from(linesMap.values())
+      .sort((a, b) => a.designation.localeCompare(b.designation, undefined, { numeric: true }))
+      .map(l => ({
+        designation: l.designation,
+        mode: l.mode,
+        // direction_code 1→directionId 0, code 2→directionId 1
+        directions: Array.from(l.directions.entries()).map(([code, dest]) => ({
+          directionId: code - 1,
+          destination: dest,
+        })),
+      }));
+
+    res.json({ siteId, lines });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
