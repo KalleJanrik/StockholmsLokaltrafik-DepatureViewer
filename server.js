@@ -100,18 +100,23 @@ async function buildStaticLookup() {
       return (await f.buffer()).toString('utf8');
     };
 
-    // routes.txt → route_id : short_name
+    // routes.txt → route_id : { name, routeType }
     const routeLines = (await readFile('routes.txt')).split(/\r?\n/);
     const rh = parseCsvLine(routeLines[0]);
-    const rIdI = rh.indexOf('route_id'), rNameI = rh.indexOf('route_short_name');
+    const rIdI = rh.indexOf('route_id'), rNameI = rh.indexOf('route_short_name'), rTypeI = rh.indexOf('route_type');
     const routeMap = new Map();
     for (const row of routeLines.slice(1)) {
       if (!row.trim()) continue;
       const c = parseCsvLine(row);
-      if (c[rIdI] && c[rNameI]) routeMap.set(c[rIdI], c[rNameI]);
+      if (c[rIdI] && c[rNameI]) {
+        routeMap.set(c[rIdI], {
+          name: c[rNameI],
+          routeType: rTypeI >= 0 && c[rTypeI] !== '' ? parseInt(c[rTypeI], 10) : 3,
+        });
+      }
     }
 
-    // trips.txt → trip_id : { line, direction }
+    // trips.txt → trip_id : { line, direction, routeType }
     const tripLines = (await readFile('trips.txt')).split(/\r?\n/);
     const th = parseCsvLine(tripLines[0]);
     const tIdI = th.indexOf('trip_id'), tRIdI = th.indexOf('route_id'), tDirI = th.indexOf('direction_id');
@@ -120,9 +125,11 @@ async function buildStaticLookup() {
       if (!row.trim()) continue;
       const c = parseCsvLine(row);
       if (c[tIdI] && c[tRIdI]) {
+        const routeInfo = routeMap.get(c[tRIdI]);
         lookup.set(c[tIdI], {
-          line: routeMap.get(c[tRIdI]) || '',
+          line: routeInfo?.name || '',
           direction: tDirI >= 0 && c[tDirI] !== '' ? parseInt(c[tDirI], 10) : -1,
+          routeType: routeInfo?.routeType ?? 3,
         });
       }
     }
@@ -280,6 +287,7 @@ async function fetchAllVehicles() {
       const tripInfo = (tripToLine.size > 0 && tripId) ? tripToLine.get(tripId) : null;
       let lineName = tripInfo?.line || '';
       const direction = tripInfo?.direction ?? -1;
+      const routeType = tripInfo?.routeType ?? 3; // 0=tram,1=metro,2=rail,3=bus,4=ferry
       if (!lineName && routeId) {
         const m = routeId.match(/^9011\d{3}(\d{4})00000$/);
         lineName = m ? String(parseInt(m[1], 10)) : routeId;
@@ -294,6 +302,7 @@ async function fetchAllVehicles() {
         routeId,
         lineName,
         direction,
+        routeType,
       };
     });
 

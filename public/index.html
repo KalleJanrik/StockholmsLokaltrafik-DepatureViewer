@@ -320,8 +320,8 @@
   <span id="stop-name">Laddar…</span>
   <span id="line-badge" style="display:none"></span>
   <span id="dir-badge" title="Riktningsfilter aktivt — ändra i Setup"></span>
-  <button id="toggle-buses" class="active" style="display:none" title="Visa/dölj spårad linje på kartan">Bussar på</button>
-  <button id="toggle-all-buses" style="display:none" title="Visa alla bussar från alla linjer">Alla linjer av</button>
+  <button id="toggle-buses" class="active" style="display:none" title="Visa/dölj spårad linje på kartan">Fordon på</button>
+  <button id="toggle-all-buses" style="display:none" title="Visa alla fordon från alla linjer">Alla linjer av</button>
   <a href="/setup.html" id="setup-btn" title="Konfigurera hållplats och linje">⚙</a>
 </div>
 
@@ -471,7 +471,7 @@
         if (vehicleLayer) {
           busesVisible ? map.addLayer(vehicleLayer) : map.removeLayer(vehicleLayer);
         }
-        btn.textContent = busesVisible ? 'Bussar på' : 'Bussar av';
+        btn.textContent = busesVisible ? 'Fordon på' : 'Fordon av';
         btn.classList.toggle('active', busesVisible);
       });
 
@@ -583,33 +583,76 @@
     }
   }
 
-  // ── Bus arrow markers ─────────────────────────────────────────────────────
-  function makeBusIconAll(bearing) {
-    // Smaller, muted gray arrow for background "all buses" layer
-    const arrow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 18" width="14" height="18"
-        style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))">
-      <polygon points="7,1 13,15 7,11 1,15"
-        fill="#6b7280" stroke="rgba(255,255,255,0.5)" stroke-width="1.2" stroke-linejoin="round"/>
+  // ── Vehicle mode colours ──────────────────────────────────────────────────
+  // GTFS route_type: 0=tram, 1=metro/subway, 2=rail, 3=bus, 4=ferry, 11=trolleybus
+  function modeColor(routeType) {
+    switch (routeType) {
+      case 0:  return '#4caf50'; // tram — green
+      case 1:  return '#e31e24'; // metro — red
+      case 2:  return '#9c27b0'; // commuter rail — purple
+      case 4:  return '#00bcd4'; // ferry — cyan
+      default: return '#1877c8'; // bus (3, 11, …) — blue
+    }
+  }
+
+  // Infer GTFS route_type from Stockholm line number when GTFS static hasn't
+  // supplied a routeType yet (returns undefined / 3 as fallback from server).
+  // Used only when v.routeType is missing or still 3 and we can do better.
+  function inferRouteType(lineName, serverRouteType) {
+    // If the server gave us a real non-bus type, trust it
+    if (serverRouteType !== undefined && serverRouteType !== 3) return serverRouteType;
+    const n = parseInt(lineName, 10);
+    if (isNaN(n)) return serverRouteType ?? 3;
+    // Stockholm T-bana (metro): 10–19
+    if (n >= 10 && n <= 19) return 1;
+    // Stockholm tram lines: 7, 12, 21, 22, 25, 29, 30, 31, 34
+    if ([7, 12, 21, 22, 25, 29, 30, 31, 34].includes(n)) return 0;
+    // Pendeltåg (commuter rail): 35–44
+    if (n >= 35 && n <= 44) return 2;
+    // Lidingöbanan / Roslagsbanan: 27, 28
+    if (n === 27 || n === 28) return 2;
+    return serverRouteType ?? 3;
+  }
+
+  // ── Vehicle markers ───────────────────────────────────────────────────────
+  // Arrow shape, coloured by mode. Only the polygon rotates (SVG transform) so
+  // the anchor stays fixed — no CSS rotation needed.
+
+  function makeVehicleIcon(bearing, routeType, lineName) {
+    const col = modeColor(routeType);
+    const w = 20, h = 26;
+    const cx = w / 2, cy = h / 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"
+        style="overflow:visible;filter:drop-shadow(0 1px 4px rgba(0,0,0,0.7))">
+      <g transform="rotate(${bearing} ${cx} ${cy})">
+        <polygon points="${cx},2 ${w-2},${h-4} ${cx},${h-9} 2,${h-4}"
+          fill="${col}" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+      </g>
     </svg>`;
     return L.divIcon({
-      html: `<div style="transform:rotate(${bearing}deg);transform-origin:7px 9px;width:14px;height:18px">${arrow}</div>`,
+      html: svg,
       className: '',
-      iconSize: [14, 18],
-      iconAnchor: [7, 9],
+      iconSize:   [w, h],
+      iconAnchor: [cx, cy],
     });
   }
 
-  function makeBusIcon(bearing) {
-    const arrow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 26" width="20" height="26"
-        style="filter:drop-shadow(0 1px 4px rgba(0,0,0,0.7))">
-      <polygon points="10,2 18,22 10,17 2,22"
-        fill="#f5a623" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+  function makeVehicleIconSmall(bearing, routeType) {
+    const col = modeColor(routeType);
+    const w = 14, h = 18;
+    const cx = w / 2, cy = h / 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"
+        style="overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))">
+      <g transform="rotate(${bearing} ${cx} ${cy})">
+        <polygon points="${cx},1 ${w-1},${h-3} ${cx},${h-6} 1,${h-3}"
+          fill="${col}" stroke="rgba(255,255,255,0.5)" stroke-width="1.2" stroke-linejoin="round"/>
+      </g>
     </svg>`;
     return L.divIcon({
-      html: `<div style="transform:rotate(${bearing}deg);transform-origin:10px 13px;width:20px;height:26px">${arrow}</div>`,
+      html: svg,
       className: '',
-      iconSize: [20, 26],
-      iconAnchor: [10, 13],
+      iconSize:   [w, h],
+      iconAnchor: [cx, cy],
     });
   }
 
@@ -642,7 +685,7 @@
           }
         }
 
-        L.marker([v.lat, v.lon], { icon: makeBusIcon(v.bearing || 0) })
+        L.marker([v.lat, v.lon], { icon: makeVehicleIcon(v.bearing || 0, inferRouteType(v.lineName, v.routeType), v.lineName) })
           .addTo(vehicleLayer)
           .bindPopup(
             `<b>Linje ${config.lineDesignation || v.lineName || '?'}</b><br>` +
@@ -677,7 +720,7 @@
         // Skip the tracked line — it already has its own orange layer
         if (config.lineDesignation && v.lineName === config.lineDesignation) return;
         const label = v.lineName ? `Linje ${v.lineName}` : 'Okänd linje';
-        L.marker([v.lat, v.lon], { icon: makeBusIconAll(v.bearing || 0) })
+        L.marker([v.lat, v.lon], { icon: makeVehicleIconSmall(v.bearing || 0, inferRouteType(v.lineName, v.routeType)) })
           .addTo(allVehicleLayer)
           .bindPopup(`<b>${label}</b><br>${Math.round((v.speed || 0) * 3.6)} km/h · ${Math.round(v.bearing || 0)}°`);
       });
