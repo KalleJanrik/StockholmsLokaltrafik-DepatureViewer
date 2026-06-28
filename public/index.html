@@ -215,7 +215,7 @@
 
 <script>
   // ── State ──────────────────────────────────────────────────────────────────
-  let map, stopMarker, vehicleLayer;
+  let map, stopMarker, vehicleLayer, routeLayer;
   let config = {};
   let stopInfo = null;
 
@@ -243,10 +243,36 @@
       .addTo(map)
       .bindPopup(`<b>${stopInfo?.name || 'Din hållplats'}</b>`, { className: 'stop-popup' });
 
+    // Route polyline layer (drawn below vehicles)
+    routeLayer = L.layerGroup().addTo(map);
+
     // Vehicle layer group
     vehicleLayer = L.layerGroup().addTo(map);
 
     map.setView([lat, lon], 15);
+
+    // Load and draw route shape
+    loadRoute();
+  }
+
+  // ── Load route shape ──────────────────────────────────────────────────────
+  async function loadRoute() {
+    if (!map) return;
+    try {
+      const r = await fetch('/api/route');
+      const data = await r.json();
+      routeLayer.clearLayers();
+      if (data.segments && data.segments.length > 0) {
+        for (const seg of data.segments) {
+          L.polyline(seg, {
+            color: '#1877c8',
+            weight: 4,
+            opacity: 0.55,
+            lineJoin: 'round',
+          }).addTo(routeLayer);
+        }
+      }
+    } catch (_) {}
   }
 
   // ── Load config ───────────────────────────────────────────────────────────
@@ -261,7 +287,7 @@
     }
 
     document.getElementById('status-left').textContent =
-      config.hasVehicleTracking ? 'SL Transport API + GTFS-RT' : 'SL Transport API (lägg till TRAFIKLAB_API_KEY för fordonsspårning)';
+      config.hasVehicleTracking ? 'SL Transport API + GTFS-RT + OSM' : 'SL Transport API (lägg till TRAFIKLAB_REALTIME_KEY för fordonsspårning)';
   }
 
   // ── Load stop info ────────────────────────────────────────────────────────
@@ -358,7 +384,7 @@
 
         L.marker([v.lat, v.lon], { icon })
           .addTo(vehicleLayer)
-          .bindPopup(`<b>Linje ${v.label || v.routeId}</b><br>${Math.round(v.speed * 3.6 || 0)} km/h`);
+          .bindPopup(`<b>Linje ${config.lineDesignation || v.routeId || '?'}</b><br>${Math.round((v.speed || 0) * 3.6)} km/h`);
       });
 
       document.getElementById('status-right').textContent =
