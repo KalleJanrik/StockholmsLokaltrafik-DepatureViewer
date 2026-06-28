@@ -162,6 +162,34 @@
       justify-content: space-between;
     }
 
+    /* ── Toggle buttons ── */
+    #toggle-buses,
+    #toggle-all-buses {
+      background: #2a2d3a;
+      color: #c8cce0;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      padding: 4px 12px;
+      font-size: 0.85rem;
+      font-family: inherit;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    #toggle-buses:hover,
+    #toggle-all-buses:hover {
+      background: #353850;
+    }
+
+    #toggle-buses.active,
+    #toggle-all-buses.active {
+      background: #1877c8;
+      color: #fff;
+      border-color: #1877c8;
+    }
+
     /* ── Leaflet custom markers ── */
     .stop-marker-icon {
       background: #1877c8;
@@ -182,6 +210,8 @@
 <div id="topbar">
   <span id="stop-name">Laddar…</span>
   <span id="line-badge" style="display:none"></span>
+  <button id="toggle-buses" class="active" style="display:none" title="Visa/dölj spårad linje på kartan">Bussar på</button>
+  <button id="toggle-all-buses" style="display:none" title="Visa alla bussar från alla linjer">Alla linjer</button>
   <span id="clock"></span>
 </div>
 
@@ -202,9 +232,11 @@
 
 <script>
   // ── State ──────────────────────────────────────────────────────────────────
-  let map, stopMarker, vehicleLayer, routeLayer;
+  let map, stopMarker, vehicleLayer, allVehicleLayer, routeLayer;
   let config = {};
   let stopInfo = null;
+  let busesVisible = true;
+  let allBusesVisible = false;
 
   // ── Clock ──────────────────────────────────────────────────────────────────
   function tickClock() {
@@ -233,7 +265,10 @@
     // Route polyline layer (drawn below vehicles)
     routeLayer = L.layerGroup().addTo(map);
 
-    // Vehicle layer group
+    // All-buses layer (below tracked line layer, not added yet — loaded on demand)
+    allVehicleLayer = L.layerGroup();
+
+    // Vehicle layer group (tracked line, always on top)
     vehicleLayer = L.layerGroup().addTo(map);
 
     map.setView([lat, lon], 15);
@@ -271,6 +306,35 @@
       const badge = document.getElementById('line-badge');
       badge.textContent = config.lineDesignation;
       badge.style.display = '';
+    }
+
+    if (config.hasVehicleTracking) {
+      const btn = document.getElementById('toggle-buses');
+      btn.style.display = '';
+      btn.addEventListener('click', () => {
+        busesVisible = !busesVisible;
+        if (vehicleLayer) {
+          busesVisible ? map.addLayer(vehicleLayer) : map.removeLayer(vehicleLayer);
+        }
+        btn.textContent = busesVisible ? 'Bussar på' : 'Bussar av';
+        btn.classList.toggle('active', busesVisible);
+      });
+
+      const btnAll = document.getElementById('toggle-all-buses');
+      btnAll.style.display = '';
+      btnAll.addEventListener('click', async () => {
+        allBusesVisible = !allBusesVisible;
+        btnAll.classList.toggle('active', allBusesVisible);
+        btnAll.textContent = allBusesVisible ? 'Alla linjer på' : 'Alla linjer';
+        if (allBusesVisible) {
+          map.addLayer(allVehicleLayer);
+          // Re-raise the tracked line layer so it stays on top
+          if (vehicleLayer) { map.removeLayer(vehicleLayer); map.addLayer(vehicleLayer); }
+          await loadAllVehicles();
+        } else {
+          map.removeLayer(allVehicleLayer);
+        }
+      });
     }
 
     document.getElementById('status-left').textContent =
@@ -353,7 +417,22 @@
     }
   }
 
-  // ── Bus arrow marker ──────────────────────────────────────────────────────
+  // ── Bus arrow markers ─────────────────────────────────────────────────────
+  function makeBusIconAll(bearing) {
+    // Smaller, muted gray arrow for background "all buses" layer
+    const arrow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 18" width="14" height="18"
+        style="filter:drop-shadow(0 1px 2px rgba(0,0,0,0.6))">
+      <polygon points="7,1 13,15 7,11 1,15"
+        fill="#6b7280" stroke="rgba(255,255,255,0.5)" stroke-width="1.2" stroke-linejoin="round"/>
+    </svg>`;
+    return L.divIcon({
+      html: `<div style="transform:rotate(${bearing}deg);transform-origin:7px 9px;width:14px;height:18px">${arrow}</div>`,
+      className: '',
+      iconSize: [14, 18],
+      iconAnchor: [7, 9],
+    });
+  }
+
   function makeBusIcon(bearing) {
     const arrow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 26" width="20" height="26"
         style="filter:drop-shadow(0 1px 4px rgba(0,0,0,0.7))">
@@ -399,10 +478,29 @@
     }
   }
 
+  // ── Load all vehicles (all lines) ────────────────────────────────────────
+  async function loadAllVehicles() {
+    if (!config.hasVehicleTracking || !allVehicleLayer || !allBusesVisible) return;
+    try {
+      const r = await fetch('/api/vehicles?all=1');
+      const data = await r.json();
+      allVehicleLayer.clearLayers();
+      (data.vehicles || []).forEach(v => {
+        // Skip the tracked line — it already has its own orange layer
+        if (config.lineDesignation && v.lineName === config.lineDesignation) return;
+        const label = v.lineName ? `Linje ${v.lineName}` : 'Okänd linje';
+        L.marker([v.lat, v.lon], { icon: makeBusIconAll(v.bearing || 0) })
+          .addTo(allVehicleLayer)
+          .bindPopup(`<b>${label}</b><br>${Math.round((v.speed || 0) * 3.6)} km/h · ${Math.round(v.bearing || 0)}°`);
+      });
+    } catch (_) {}
+  }
+
   // ── Refresh cycle ─────────────────────────────────────────────────────────
   async function refresh() {
     await loadDepartures();
     await loadVehicles();
+    await loadAllVehicles();
     document.getElementById('status-right').textContent =
       `Uppdaterad ${new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
   }

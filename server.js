@@ -324,13 +324,15 @@ app.get('/api/route', (req, res) => {
 });
 
 // ── /api/vehicles ─────────────────────────────────────────────────────────────
+// ?all=1  → skip line filter, return every vehicle in the feed
 app.get('/api/vehicles', async (req, res) => {
   if (!TRAFIKLAB_REALTIME_KEY) {
     return res.json({ vehicles: [], message: 'No TRAFIKLAB_REALTIME_KEY set in .env' });
   }
   try {
     const all = await fetchAllVehicles();
-    const vehicles = LINE_DESIGNATION ? all.filter(v => matchesLine(v, LINE_DESIGNATION)) : all;
+    const showAll = req.query.all === '1';
+    const vehicles = (!showAll && LINE_DESIGNATION) ? all.filter(v => matchesLine(v, LINE_DESIGNATION)) : all;
     res.json({ vehicles, total: all.length, routePointCount: routePoints.length });
   } catch (err) {
     res.status(500).json({ error: err.message, vehicles: [] });
