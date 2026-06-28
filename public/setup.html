@@ -310,6 +310,18 @@
 <div class="card" id="card-line" style="display:none">
   <div class="card-title"><span class="step-num" id="num-2">2</span> Välj linje</div>
   <div id="lines-wrap"><span class="muted">Laddar linjer…</span></div>
+  <div style="margin-top:14px;border-top:1px solid #2a2d3a;padding-top:14px">
+    <div class="muted" style="margin-bottom:8px">Syns inte din linje? Ange den manuellt:</div>
+    <div style="display:flex;gap:8px">
+      <input id="manual-line" type="text" placeholder="T.ex. 188" autocomplete="off"
+        onkeydown="if(event.key==='Enter')manualSelectLine()"
+        style="background:#0f1117;border:1px solid #3a3e54;border-radius:6px;color:#e8eaf0;
+               font-size:0.95rem;padding:7px 12px;outline:none;width:100px;font-family:inherit" />
+      <button onclick="manualSelectLine()"
+        style="background:#2a2d3a;border:1px solid #3a3e54;border-radius:6px;color:#c8cce0;
+               font-size:0.85rem;padding:7px 14px;cursor:pointer;font-family:inherit">Välj</button>
+    </div>
+  </div>
 </div>
 
 <!-- Step 3: Pick direction -->
@@ -482,6 +494,20 @@
     const btn = e.target.closest('.line-btn[data-designation]');
     if (btn) selectLine(btn.dataset.designation);
   });
+
+  function manualSelectLine() {
+    const val = document.getElementById('manual-line').value.trim();
+    if (!val) return;
+    // If we already have info for this line from the API, use it; otherwise create a stub
+    const existing = stopLines.find(l => l.designation === val);
+    if (existing) {
+      selectLine(val);
+    } else {
+      // Add a synthetic entry so the rest of the flow works
+      stopLines.push({ designation: val, mode: 'BUS', directions: [] });
+      selectLine(val);
+    }
+  }
 
   function selectLine(designation) {
     selectedLine = stopLines.find(l => l.designation === designation);

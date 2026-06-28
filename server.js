@@ -425,7 +425,7 @@ app.get('/api/stop-info', async (req, res) => {
   const siteId = req.query.siteId;
   if (!siteId) return res.status(400).json({ error: 'siteId required' });
   try {
-    const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`);
+    const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`, { timeout: 15_000 });
     if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
     const data = await r.json();
     const deps = data.departures || [];
