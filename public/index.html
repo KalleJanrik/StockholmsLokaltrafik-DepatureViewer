@@ -382,6 +382,16 @@
     return R * 2 * Math.asin(Math.sqrt(a));
   }
 
+  // ── Setup link — carry current params so the wizard pre-fills ────────────
+  (function () {
+    const sp = new URLSearchParams();
+    if (_up.get('siteId'))        sp.set('siteId',        _up.get('siteId'));
+    if (_up.get('line'))          sp.set('line',          _up.get('line'));
+    if (_up.get('directionCode')) sp.set('directionCode', _up.get('directionCode'));
+    const qs = sp.toString();
+    if (qs) document.getElementById('setup-btn').href = `/setup.html?${qs}`;
+  })();
+
   // ── Refresh dot ───────────────────────────────────────────────────────────
   const refreshDot = document.getElementById('refresh-dot');
   function setRefreshing(active) {

@@ -351,6 +351,9 @@
 </div>
 
 <script>
+  // ── URL params (for pre-filling from main view) ────────────────────────────
+  const _up = new URLSearchParams(location.search);
+
   // ── State ──────────────────────────────────────────────────────────────────
   let selectedStop = null;      // { id, name }
   let stopLines = [];           // [{ designation, mode, directions }]
@@ -585,6 +588,44 @@
     document.getElementById('url-block').textContent = url;
     document.getElementById('open-link').href = url;
   }
+
+  // ── Pre-fill from URL params (navigating from main view) ─────────────────
+  async function prefillFromParams() {
+    const siteId = _up.get('siteId');
+    const line   = _up.get('line');
+    const rawDir = _up.get('directionCode');
+    const dirCode = rawDir ? parseInt(rawDir, 10) : null;
+
+    if (!siteId) return;
+
+    try {
+      // Resolve stop name from the API (same cache the main view uses)
+      const r = await fetch(`/api/site?siteId=${encodeURIComponent(siteId)}`);
+      if (!r.ok) return;
+      const site = await r.json();
+      if (site.error) return;
+
+      // selectStop fetches lines, renders them, and shows the line card
+      await selectStop(siteId, site.name || `Hållplats ${siteId}`);
+
+      if (line) {
+        // Ensure the line exists in the list (handles manual / daytime-only lines)
+        if (!stopLines.find(l => l.designation === line)) {
+          stopLines.push({ designation: line, mode: 'BUS', directions: [] });
+        }
+        selectLine(line);
+
+        if (dirCode !== null) {
+          selectDirection(dirCode);
+        }
+      }
+    } catch (_) {
+      // Prefill failed silently — user can configure manually
+    }
+  }
+
+  // Run prefill after page scripts are ready
+  prefillFromParams();
 
   // ── Copy helper ───────────────────────────────────────────────────────────
   function copyText(elementId, btn) {
