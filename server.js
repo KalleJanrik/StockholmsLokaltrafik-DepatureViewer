@@ -14,6 +14,9 @@ const SITE_ID          = process.env.SITE_ID || '9192';
 const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
+// DIRECTION_ID: 0 or 1 to filter buses by GTFS direction (omit to show both directions)
+const DIRECTION_ID = (process.env.DIRECTION_ID !== undefined && process.env.DIRECTION_ID !== '')
+  ? parseInt(process.env.DIRECTION_ID, 10) : -1;
 
 const SL_BASE = 'https://transport.integration.sl.se/v1';
 
@@ -69,15 +72,20 @@ async function buildStaticLookup() {
       if (c[rIdI] && c[rNameI]) routeMap.set(c[rIdI], c[rNameI]);
     }
 
-    // trips.txt → trip_id : line_name
+    // trips.txt → trip_id : { line, direction }
     const tripLines = (await readFile('trips.txt')).split(/\r?\n/);
     const th = parseCsvLine(tripLines[0]);
-    const tIdI = th.indexOf('trip_id'), tRIdI = th.indexOf('route_id');
+    const tIdI = th.indexOf('trip_id'), tRIdI = th.indexOf('route_id'), tDirI = th.indexOf('direction_id');
     const lookup = new Map();
     for (const row of tripLines.slice(1)) {
       if (!row.trim()) continue;
       const c = parseCsvLine(row);
-      if (c[tIdI] && c[tRIdI]) lookup.set(c[tIdI], routeMap.get(c[tRIdI]) || '');
+      if (c[tIdI] && c[tRIdI]) {
+        lookup.set(c[tIdI], {
+          line: routeMap.get(c[tRIdI]) || '',
+          direction: tDirI >= 0 && c[tDirI] !== '' ? parseInt(c[tDirI], 10) : -1,
+        });
+      }
     }
 
     tripToLine = lookup;
@@ -198,11 +206,17 @@ function matchesLineExact(vehicle, lineDesignation) {
 
 function matchesLine(vehicle, lineDesignation) {
   if (!lineDesignation) return true;
-  // If static GTFS is loaded, trust exact match only (much more accurate)
-  if (tripToLine.size > 0) return matchesLineExact(vehicle, lineDesignation);
-  // Otherwise fall back to GID exact + OSM proximity
-  if (matchesLineExact(vehicle, lineDesignation)) return true;
-  return isNearRoute(vehicle.lat, vehicle.lon);
+  // Line match
+  let lineMatches;
+  if (tripToLine.size > 0) {
+    lineMatches = matchesLineExact(vehicle, lineDesignation);
+  } else {
+    lineMatches = matchesLineExact(vehicle, lineDesignation) || isNearRoute(vehicle.lat, vehicle.lon);
+  }
+  if (!lineMatches) return false;
+  // Direction filter (only applied when DIRECTION_ID is set and vehicle has direction info)
+  if (DIRECTION_ID >= 0 && vehicle.direction >= 0 && vehicle.direction !== DIRECTION_ID) return false;
+  return true;
 }
 
 // ── GTFS-RT vehicle positions cache ──────────────────────────────────────────
@@ -229,7 +243,9 @@ async function fetchAllVehicles() {
       const routeId     = v.trip?.routeId || v.trip?.route_id || '';
       // 1. Exact match from static GTFS lookup
       // 2. Decode GID for routes that do have route_id in the feed
-      let lineName = (tripToLine.size > 0 && tripId) ? (tripToLine.get(tripId) || '') : '';
+      const tripInfo = (tripToLine.size > 0 && tripId) ? tripToLine.get(tripId) : null;
+      let lineName = tripInfo?.line || '';
+      const direction = tripInfo?.direction ?? -1;
       if (!lineName && routeId) {
         const m = routeId.match(/^9011\d{3}(\d{4})00000$/);
         lineName = m ? String(parseInt(m[1], 10)) : routeId;
@@ -243,6 +259,7 @@ async function fetchAllVehicles() {
         tripId,
         routeId,
         lineName,
+        direction,
       };
     });
 
@@ -260,6 +277,7 @@ app.get('/api/config', (req, res) => {
     matchingMethod: tripToLine.size > 0 ? 'gtfs-static' : 'osm-proximity',
     gtfsTrips: tripToLine.size,
     routePointCount: routePoints.length,
+    directionId: DIRECTION_ID,
   });
 });
 
@@ -344,6 +362,7 @@ app.listen(PORT, () => {
   console.log(`SL Bus Tracker → http://localhost:${PORT}`);
   console.log(`  Stop    : ${SITE_ID}`);
   console.log(`  Line    : ${LINE_DESIGNATION || '(all)'}`);
+  console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);
   console.log(`  GTFS-RT : ${TRAFIKLAB_REALTIME_KEY ? 'enabled ✓' : 'disabled — add TRAFIKLAB_REALTIME_KEY to .env'}`);
 
   if (LINE_DESIGNATION) {

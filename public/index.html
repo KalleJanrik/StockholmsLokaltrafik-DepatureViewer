@@ -172,21 +172,8 @@
       box-shadow: 0 0 0 3px rgba(24,119,200,0.4);
     }
 
-    .bus-marker-icon {
-      background: #f5a623;
-      border: 2px solid #fff;
-      border-radius: 4px;
-      width: 14px;
-      height: 14px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
-    }
-
-    .bus-marker-icon.highlighted {
-      background: #4ade80;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      box-shadow: 0 0 0 4px rgba(74,222,128,0.35);
+    .bus-arrow-wrap {
+      /* Rotation applied per-marker via inline style */
     }
   </style>
 </head>
@@ -366,6 +353,22 @@
     }
   }
 
+  // ── Bus arrow marker ──────────────────────────────────────────────────────
+  function makeBusIcon(bearing) {
+    const arrow = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 26" width="20" height="26"
+        style="filter:drop-shadow(0 1px 4px rgba(0,0,0,0.7))">
+      <!-- Body -->
+      <polygon points="10,2 18,22 10,17 2,22"
+        fill="#f5a623" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>`;
+    return L.divIcon({
+      html: `<div style="transform:rotate(${bearing}deg);transform-origin:10px 13px;width:20px;height:26px">${arrow}</div>`,
+      className: '',
+      iconSize: [20, 26],
+      iconAnchor: [10, 13],
+    });
+  }
+
   // ── Load vehicle positions ────────────────────────────────────────────────
   async function loadVehicles() {
     if (!config.hasVehicleTracking || !vehicleLayer) return;
@@ -376,15 +379,16 @@
       vehicleLayer.clearLayers();
 
       (data.vehicles || []).forEach(v => {
-        const icon = L.divIcon({
-          className: `bus-marker-icon`,
-          iconSize: [14, 14],
-          iconAnchor: [7, 7],
-        });
+        const dirLabel = v.direction === 0 ? ' · riktning 0' : v.direction === 1 ? ' · riktning 1' : '';
+        const speedKmh = Math.round((v.speed || 0) * 3.6);
+        const bearing = Math.round(v.bearing || 0);
 
-        L.marker([v.lat, v.lon], { icon })
+        L.marker([v.lat, v.lon], { icon: makeBusIcon(v.bearing || 0) })
           .addTo(vehicleLayer)
-          .bindPopup(`<b>Linje ${config.lineDesignation || v.routeId || '?'}</b><br>${Math.round((v.speed || 0) * 3.6)} km/h`);
+          .bindPopup(
+            `<b>Linje ${config.lineDesignation || v.lineName || '?'}</b>${dirLabel}<br>` +
+            `${speedKmh} km/h · ${bearing}°`
+          );
       });
 
       document.getElementById('status-right').textContent =
