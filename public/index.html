@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SL Bus Tracker</title>
+  <title>SL Viewer</title>
 
   <!-- Leaflet -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
@@ -67,8 +67,8 @@
       display: none;
     }
 
-    /* ── Setup gear button ── */
-    #setup-btn {
+    /* ── Header icon buttons ── */
+    .topbar-btn {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -79,15 +79,11 @@
       border-radius: 7px;
       color: #8b8fa8;
       text-decoration: none;
-      font-size: 1.1rem;
+      font-size: 1rem;
       flex-shrink: 0;
       transition: background 0.15s, color 0.15s;
     }
-
-    #setup-btn:hover {
-      background: #353850;
-      color: #e8eaf0;
-    }
+    .topbar-btn:hover { background: #353850; color: #e8eaf0; }
 
     /* ── Main layout ── */
     #main {
@@ -322,7 +318,8 @@
   <span id="dir-badge" title="Riktningsfilter aktivt — ändra i Setup"></span>
   <button id="toggle-buses" class="active" style="display:none" title="Visa/dölj spårad linje på kartan">Fordon på</button>
   <button id="toggle-all-buses" style="display:none" title="Visa alla fordon från alla linjer">Alla linjer av</button>
-  <a href="/setup.html" id="setup-btn" title="Konfigurera hållplats och linje">⚙</a>
+  <a href="/hub.html" class="topbar-btn" title="Tillbaka till hub">⊞</a>
+  <a href="/setup.html" id="setup-btn" class="topbar-btn" title="Redigera den här vyn">⚙</a>
 </div>
 
 <div id="main">
@@ -382,14 +379,19 @@
     return R * 2 * Math.asin(Math.sqrt(a));
   }
 
-  // ── Setup link — carry current params so the wizard pre-fills ────────────
+  // ── Setup link — carry favId (or current params) so wizard pre-fills ─────
   (function () {
-    const sp = new URLSearchParams();
-    if (_up.get('siteId'))        sp.set('siteId',        _up.get('siteId'));
-    if (_up.get('line'))          sp.set('line',          _up.get('line'));
-    if (_up.get('directionCode')) sp.set('directionCode', _up.get('directionCode'));
-    const qs = sp.toString();
-    if (qs) document.getElementById('setup-btn').href = `/setup.html?${qs}`;
+    const favId = _up.get('favId');
+    if (favId) {
+      document.getElementById('setup-btn').href = `/setup.html?favId=${favId}`;
+    } else {
+      const sp = new URLSearchParams();
+      if (_up.get('siteId'))        sp.set('siteId',        _up.get('siteId'));
+      if (_up.get('line'))          sp.set('line',          _up.get('line'));
+      if (_up.get('directionCode')) sp.set('directionCode', _up.get('directionCode'));
+      const qs = sp.toString();
+      if (qs) document.getElementById('setup-btn').href = `/setup.html?${qs}`;
+    }
   })();
 
   // ── Refresh dot ───────────────────────────────────────────────────────────

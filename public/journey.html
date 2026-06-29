@@ -198,7 +198,8 @@
     <div class="to-line"   id="to-name"></div>
   </div>
   <div id="refresh-dot"></div>
-  <a href="/journey-setup.html" id="setup-link" class="setup-btn" title="Konfigurera resa">⚙</a>
+  <a href="/hub.html" class="setup-btn" title="Tillbaka till hub" style="margin-right:4px">⊞</a>
+  <a href="/journey-setup.html" id="setup-link" class="setup-btn" title="Redigera den här vyn">⚙</a>
 </div>
 
 <div id="journey-list">
@@ -217,13 +218,18 @@
 
   const dot = document.getElementById('refresh-dot');
 
-  // Wire gear button — carry params so setup page pre-fills
+  // Wire gear button — favId preferred, else carry params so setup pre-fills
   (function () {
-    const sp = new URLSearchParams();
-    if (fromSiteId) sp.set('fromSiteId', fromSiteId);
-    if (toSiteId)   sp.set('toSiteId',   toSiteId);
-    const qs = sp.toString();
-    if (qs) document.getElementById('setup-link').href = `/journey-setup.html?${qs}`;
+    const favId = _up.get('favId');
+    if (favId) {
+      document.getElementById('setup-link').href = `/journey-setup.html?favId=${favId}`;
+    } else {
+      const sp = new URLSearchParams();
+      if (fromSiteId) sp.set('fromSiteId', fromSiteId);
+      if (toSiteId)   sp.set('toSiteId',   toSiteId);
+      const qs = sp.toString();
+      if (qs) document.getElementById('setup-link').href = `/journey-setup.html?${qs}`;
+    }
   })();
 
   if (!fromSiteId || !toSiteId) {

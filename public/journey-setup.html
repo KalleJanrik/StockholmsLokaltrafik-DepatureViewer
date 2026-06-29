@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SL Reseplanerare — Konfigurera</title>
+  <title>SL Viewer — Reseplanerare</title>
+  <script src="/favorites.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -179,24 +180,66 @@
     /* ── Output ── */
     #output-card { display: none; }
 
-    .open-btn {
+    /* Name field */
+    .name-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6b6f88;
+      margin-bottom: 6px;
+    }
+    #fav-name {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #3a3e54;
+      border-radius: 8px;
+      color: #e8eaf0;
+      font-size: 1rem;
+      padding: 10px 14px;
+      outline: none;
+      font-family: inherit;
+      margin-bottom: 14px;
+      transition: border-color 0.15s;
+    }
+    #fav-name:focus { border-color: #1877c8; }
+
+    .save-hub-btn {
       display: block;
       width: 100%;
       padding: 13px;
-      background: #1877c8;
+      background: #6366f1;
       border: none;
       border-radius: 8px;
       color: #fff;
       font-size: 1rem;
       font-weight: 700;
       cursor: pointer;
-      text-decoration: none;
       font-family: inherit;
       text-align: center;
       transition: background 0.15s;
-      margin-bottom: 16px;
+      margin-bottom: 10px;
     }
-    .open-btn:hover { background: #1565a8; }
+    .save-hub-btn:hover { background: #7c3aed; }
+    .save-hub-btn.update { background: #169949; }
+    .save-hub-btn.update:hover { background: #1aad57; }
+
+    .open-only-link {
+      display: block;
+      text-align: center;
+      font-size: 0.82rem;
+      color: #45485e;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      background: none;
+      border: none;
+      font-family: inherit;
+      width: 100%;
+      margin-bottom: 16px;
+      padding: 4px 0;
+      transition: color 0.15s;
+    }
+    .open-only-link:hover { color: #8b8fa8; }
 
     .output-label {
       font-size: 0.7rem;
@@ -257,7 +300,7 @@
 <header>
   <div class="header-top">
     <h1>Reseplanerare</h1>
-    <a href="/" id="back-link" class="back-link">← Tillbaka</a>
+    <a href="/hub.html" id="back-link" class="back-link">← Hub</a>
   </div>
   <p>Välj start- och målhållplats</p>
 </header>
@@ -316,7 +359,12 @@
     <span class="card-label">Klar</span>
   </div>
   <div class="card-body">
-    <a class="open-btn" id="open-link" href="#" target="_blank">Öppna reseplanerare →</a>
+    <div class="name-label">Namn i hubben</div>
+    <input id="fav-name" type="text" placeholder="T.ex. Till jobbet, Hem…" />
+
+    <button class="save-hub-btn" id="save-hub-btn" onclick="saveToHub()">＋ Spara till hub</button>
+    <button class="open-only-link" onclick="openWithoutSaving()">Öppna utan att spara →</button>
+
     <div class="output-label">URL — kopiera till Home Assistant eller delningslänk</div>
     <div class="url-block" id="url-block"></div>
     <button class="copy-btn" onclick="copyUrl(this)">Kopiera URL</button>
@@ -324,19 +372,12 @@
 </div>
 
 <script>
-  const _up = new URLSearchParams(location.search);
+  const _up    = new URLSearchParams(location.search);
+  const _favId = _up.get('favId') || null;
+  let _currentViewUrl = null;
 
   // State
   const stops = { from: null, to: null }; // { id, name }
-
-  // Back link
-  (function () {
-    const sp = new URLSearchParams();
-    if (_up.get('fromSiteId')) sp.set('fromSiteId', _up.get('fromSiteId'));
-    if (_up.get('toSiteId'))   sp.set('toSiteId',   _up.get('toSiteId'));
-    const qs = sp.toString();
-    document.getElementById('back-link').href = qs ? `/journey.html?${qs}` : '/';
-  })();
 
   // ── Step collapse / expand ─────────────────────────────────────────────────
   function markDone(step, summaryText) {
@@ -458,7 +499,7 @@
       // Both done — show output
       document.getElementById('swap-btn').style.display = 'block';
       renderOutput();
-      document.getElementById('output-card').style.display = '';
+      document.getElementById('output-card').style.display = 'block';
       setTimeout(() => document.getElementById('output-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
     }
   }
@@ -489,11 +530,59 @@
   // ── Output ─────────────────────────────────────────────────────────────────
   function renderOutput() {
     if (!stops.from || !stops.to) return;
-    const url = `${location.origin}/journey.html?fromSiteId=${stops.from.id}&toSiteId=${stops.to.id}`;
-    document.getElementById('url-block').textContent = url;
-    document.getElementById('open-link').href = url;
-    // Keep back link in sync with currently selected stops
-    document.getElementById('back-link').href = `/journey.html?fromSiteId=${stops.from.id}&toSiteId=${stops.to.id}`;
+
+    _currentViewUrl = `${location.origin}/journey.html?fromSiteId=${stops.from.id}&toSiteId=${stops.to.id}`;
+    document.getElementById('url-block').textContent = _currentViewUrl;
+
+    // Keep back link in sync
+    document.getElementById('back-link').href = `/journey.html?fromSiteId=${stops.from.id}&toSiteId=${stops.to.id}&favId=${_favId || ''}`;
+
+    // Pre-fill name
+    const nameInput = document.getElementById('fav-name');
+    if (!nameInput.value) {
+      try {
+        const existing = _favId ? Favs.get(_favId) : null;
+        nameInput.value = existing?.name
+          || `${stops.from.name} → ${stops.to.name}`;
+      } catch (_) {
+        nameInput.value = `${stops.from.name} → ${stops.to.name}`;
+      }
+    }
+
+    const saveBtn = document.getElementById('save-hub-btn');
+    const isEditing = !!(_favId && (() => { try { return Favs.get(_favId); } catch(_){} })());
+    saveBtn.textContent = isEditing ? '✓ Uppdatera i hub' : '＋ Spara till hub';
+    saveBtn.classList.toggle('update', isEditing);
+  }
+
+  // ── Hub actions ─────────────────────────────────────────────────────────────
+  function saveToHub() {
+    if (!stops.from || !stops.to) { alert('Välj start- och målhållplats först.'); return; }
+
+    const name = document.getElementById('fav-name').value.trim()
+      || `${stops.from.name} → ${stops.to.name}`;
+
+    const fav = {
+      type: 'journey', name,
+      fromId: stops.from.id, fromName: stops.from.name,
+      toId:   stops.to.id,   toName:   stops.to.name,
+    };
+
+    try {
+      if (_favId && Favs.get(_favId)) {
+        Favs.update(_favId, fav);
+      } else {
+        Favs.add(fav);
+      }
+    } catch (e) {
+      alert('Kunde inte spara: ' + e.message);
+      return;
+    }
+    location.href = '/hub.html';
+  }
+
+  function openWithoutSaving() {
+    if (_currentViewUrl) window.open(_currentViewUrl, '_blank');
   }
 
   function copyUrl(btn) {
@@ -510,10 +599,20 @@
   wireSearch('from-search', 'from-results', (id, name) => selectStop('from', id, name));
   wireSearch('to-search',   'to-results',   (id, name) => selectStop('to',   id, name));
 
-  // ── Pre-fill from URL params ───────────────────────────────────────────────
+  // ── Pre-fill from favId or URL params ─────────────────────────────────────
   async function prefill() {
-    const fromId = _up.get('fromSiteId') || _up.get('siteId');
-    const toId   = _up.get('toSiteId');
+    let fromId = _up.get('fromSiteId') || _up.get('siteId');
+    let toId   = _up.get('toSiteId');
+
+    // Editing an existing favorite?
+    if (_favId) {
+      const fav = Favs.get(_favId);
+      if (fav && fav.type === 'journey') {
+        fromId = fav.fromId;
+        toId   = fav.toId;
+      }
+    }
+
     if (!fromId) return;
 
     async function resolveSite(id) {
