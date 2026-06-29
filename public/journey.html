@@ -47,6 +47,22 @@
       text-overflow: ellipsis;
     }
 
+    .setup-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px; height: 30px;
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #8b8fa8;
+      text-decoration: none;
+      font-size: 1rem;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .setup-btn:hover { background: #353850; color: #e8eaf0; }
+
     #refresh-dot {
       width: 6px; height: 6px; border-radius: 50%;
       background: #4ade80; flex-shrink: 0;
@@ -182,6 +198,7 @@
     <div class="to-line"   id="to-name"></div>
   </div>
   <div id="refresh-dot"></div>
+  <a href="/journey-setup.html" id="setup-link" class="setup-btn" title="Konfigurera resa">⚙</a>
 </div>
 
 <div id="journey-list">
@@ -199,6 +216,15 @@
   const toSiteId   = _up.get('toSiteId') || '';
 
   const dot = document.getElementById('refresh-dot');
+
+  // Wire gear button — carry params so setup page pre-fills
+  (function () {
+    const sp = new URLSearchParams();
+    if (fromSiteId) sp.set('fromSiteId', fromSiteId);
+    if (toSiteId)   sp.set('toSiteId',   toSiteId);
+    const qs = sp.toString();
+    if (qs) document.getElementById('setup-link').href = `/journey-setup.html?${qs}`;
+  })();
 
   if (!fromSiteId || !toSiteId) {
     document.getElementById('journey-list').innerHTML = `

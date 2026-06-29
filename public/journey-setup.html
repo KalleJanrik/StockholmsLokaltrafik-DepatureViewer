@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SL Reseplanerare — Konfigurera</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f1117;
+      color: #e8eaf0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 60px;
+    }
+
+    /* ── Header ── */
+    header {
+      width: 100%;
+      max-width: 540px;
+      margin-bottom: 24px;
+    }
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    header h1 { font-size: 1.3rem; font-weight: 700; color: #fff; }
+    .back-link {
+      color: #6b6f88;
+      text-decoration: none;
+      font-size: 0.85rem;
+      transition: color 0.15s;
+    }
+    .back-link:hover { color: #c8cce0; }
+    header p { color: #6b6f88; font-size: 0.85rem; }
+
+    /* ── Cards ── */
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 540px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 20px;
+    }
+    .card.done .card-head {
+      cursor: pointer;
+      padding: 12px 20px;
+    }
+    .card.done .card-head:hover { background: rgba(255,255,255,0.03); }
+
+    .step-num {
+      background: #2a2d3a;
+      color: #8b8fa8;
+      border-radius: 50%;
+      width: 22px; height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .step-num.done { background: #1877c8; color: #fff; }
+
+    .card-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6b6f88;
+      flex-shrink: 0;
+    }
+
+    .card-summary {
+      flex: 1;
+      font-size: 0.9rem;
+      color: #e8eaf0;
+      font-weight: 600;
+      display: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-left: 6px;
+    }
+    .card.done .card-summary { display: block; }
+
+    .card-edit { font-size: 0.75rem; color: #45485e; flex-shrink: 0; display: none; }
+    .card.done .card-edit { display: block; }
+
+    .card-body { padding: 0 20px 20px; }
+    .card.done .card-body { display: none; }
+
+    /* ── Search ── */
+    .search-wrap { position: relative; }
+    .search-icon {
+      position: absolute;
+      left: 11px; top: 50%;
+      transform: translateY(-50%);
+      color: #45485e;
+      font-size: 0.95rem;
+      pointer-events: none;
+    }
+
+    .stop-search {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #3a3e54;
+      border-radius: 8px;
+      color: #e8eaf0;
+      font-size: 1rem;
+      padding: 10px 14px 10px 36px;
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .stop-search:focus { border-color: #1877c8; }
+    .stop-search::placeholder { color: #45485e; }
+
+    .search-results {
+      margin-top: 6px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #2a2d3a;
+      display: none;
+    }
+
+    .result-item {
+      padding: 10px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid #22253a;
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.1s;
+    }
+    .result-item:last-child { border-bottom: none; }
+    .result-item:hover, .result-item.highlighted { background: #22253a; }
+    .site-id { color: #45485e; font-size: 0.75rem; }
+
+    .selected-stop {
+      display: none;
+      background: rgba(24,119,200,0.07);
+      border: 1px solid rgba(24,119,200,0.25);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      color: #e8eaf0;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .selected-stop button {
+      background: none;
+      border: none;
+      color: #6b6f88;
+      cursor: pointer;
+      font-size: 0.8rem;
+      padding: 2px 6px;
+      font-family: inherit;
+      flex-shrink: 0;
+    }
+    .selected-stop button:hover { color: #c8cce0; }
+
+    /* ── Output ── */
+    #output-card { display: none; }
+
+    .open-btn {
+      display: block;
+      width: 100%;
+      padding: 13px;
+      background: #1877c8;
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      font-family: inherit;
+      text-align: center;
+      transition: background 0.15s;
+      margin-bottom: 16px;
+    }
+    .open-btn:hover { background: #1565a8; }
+
+    .output-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6b6f88;
+      margin-bottom: 6px;
+    }
+
+    .url-block {
+      background: #0f1117;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-family: monospace;
+      font-size: 0.82rem;
+      color: #4ade80;
+      word-break: break-all;
+      line-height: 1.5;
+      margin-bottom: 6px;
+    }
+
+    .copy-btn {
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #c8cce0;
+      font-size: 0.8rem;
+      padding: 5px 14px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+    }
+    .copy-btn:hover { background: #353850; }
+    .copy-btn.copied { background: #1a3a1a; border-color: #4ade80; color: #4ade80; }
+
+    /* Swap button */
+    #swap-btn {
+      display: block;
+      margin: -4px auto 6px;
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #8b8fa8;
+      font-size: 0.85rem;
+      padding: 5px 14px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s, color 0.15s;
+    }
+    #swap-btn:hover { background: #353850; color: #e8eaf0; }
+
+    .muted { color: #6b6f88; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <h1>Reseplanerare</h1>
+    <a href="/" id="back-link" class="back-link">← Tillbaka</a>
+  </div>
+  <p>Välj start- och målhållplats</p>
+</header>
+
+<!-- Step 1: From stop -->
+<div class="card active" id="card-from">
+  <div class="card-head" onclick="expandStep('from')">
+    <span class="step-num" id="num-1">1</span>
+    <span class="card-label">Från</span>
+    <span class="card-summary" id="summary-from"></span>
+    <span class="card-edit">ändra</span>
+  </div>
+  <div class="card-body">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="stop-search" id="from-search" type="text"
+        placeholder="T.ex. Telefonplan, Slussen…" autocomplete="off" />
+    </div>
+    <div class="search-results" id="from-results"></div>
+    <div class="selected-stop" id="from-selected">
+      <span id="from-selected-name"></span>
+      <button onclick="clearStop('from')">Byt</button>
+    </div>
+  </div>
+</div>
+
+<!-- Swap button (shown between the two stop cards once both are selected) -->
+<button id="swap-btn" style="display:none" onclick="swapStops()">⇅ Byt håll</button>
+
+<!-- Step 2: To stop -->
+<div class="card" id="card-to" style="display:none">
+  <div class="card-head" onclick="expandStep('to')">
+    <span class="step-num" id="num-2">2</span>
+    <span class="card-label">Till</span>
+    <span class="card-summary" id="summary-to"></span>
+    <span class="card-edit">ändra</span>
+  </div>
+  <div class="card-body">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="stop-search" id="to-search" type="text"
+        placeholder="T.ex. T-Centralen, Odenplan…" autocomplete="off" />
+    </div>
+    <div class="search-results" id="to-results"></div>
+    <div class="selected-stop" id="to-selected">
+      <span id="to-selected-name"></span>
+      <button onclick="clearStop('to')">Byt</button>
+    </div>
+  </div>
+</div>
+
+<!-- Output -->
+<div class="card" id="output-card">
+  <div class="card-head">
+    <span class="step-num done">✓</span>
+    <span class="card-label">Klar</span>
+  </div>
+  <div class="card-body">
+    <a class="open-btn" id="open-link" href="#" target="_blank">Öppna reseplanerare →</a>
+    <div class="output-label">URL — kopiera till Home Assistant eller delningslänk</div>
+    <div class="url-block" id="url-block"></div>
+    <button class="copy-btn" onclick="copyUrl(this)">Kopiera URL</button>
+  </div>
+</div>
+
+<script>
+  const _up = new URLSearchParams(location.search);
+
+  // State
+  const stops = { from: null, to: null }; // { id, name }
+
+  // Back link
+  (function () {
+    const sp = new URLSearchParams();
+    if (_up.get('fromSiteId')) sp.set('fromSiteId', _up.get('fromSiteId'));
+    if (_up.get('toSiteId'))   sp.set('toSiteId',   _up.get('toSiteId'));
+    const qs = sp.toString();
+    document.getElementById('back-link').href = qs ? `/journey.html?${qs}` : '/';
+  })();
+
+  // ── Step collapse / expand ─────────────────────────────────────────────────
+  function markDone(step, summaryText) {
+    const card = document.getElementById(`card-${step}`);
+    const num  = document.getElementById(`num-${step === 'from' ? 1 : 2}`);
+    card.classList.add('done');
+    num.classList.add('done');
+    num.textContent = '✓';
+    document.getElementById(`summary-${step}`).textContent = summaryText;
+  }
+
+  function expandStep(step) {
+    const card = document.getElementById(`card-${step}`);
+    if (!card.classList.contains('done')) return;
+    card.classList.remove('done');
+    const num = document.getElementById(`num-${step === 'from' ? 1 : 2}`);
+    num.classList.remove('done');
+    num.textContent = step === 'from' ? '1' : '2';
+    // If expanding "from", also reset "to" and output
+    if (step === 'from') {
+      stops.from = null;
+      document.getElementById('from-search').style.display = '';
+      document.getElementById('from-selected').style.display = 'none';
+      document.getElementById('card-to').style.display = 'none';
+      document.getElementById('output-card').style.display = 'none';
+      document.getElementById('swap-btn').style.display = 'none';
+      const n2 = document.getElementById('num-2');
+      n2.classList.remove('done'); n2.textContent = '2';
+      stops.to = null;
+    } else {
+      stops.to = null;
+      document.getElementById('to-search').style.display = '';
+      document.getElementById('to-selected').style.display = 'none';
+      document.getElementById('output-card').style.display = 'none';
+      document.getElementById('swap-btn').style.display = 'none';
+    }
+  }
+
+  // ── Generic search wiring ──────────────────────────────────────────────────
+  function wireSearch(inputId, resultsId, onSelect) {
+    const input   = document.getElementById(inputId);
+    const results = document.getElementById(resultsId);
+    let timer, hlIdx = -1;
+
+    function items() { return Array.from(results.querySelectorAll('.result-item[data-id]')); }
+    function setHl(i) {
+      hlIdx = Math.max(-1, Math.min(i, items().length - 1));
+      items().forEach((el, j) => el.classList.toggle('highlighted', j === hlIdx));
+      if (hlIdx >= 0) items()[hlIdx].scrollIntoView({ block: 'nearest' });
+    }
+
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setHl(hlIdx + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setHl(hlIdx - 1); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        const item = items()[hlIdx] ?? items()[0];
+        if (item) onSelect(item.dataset.id, item.dataset.name);
+      } else if (e.key === 'Escape') {
+        results.style.display = 'none'; hlIdx = -1;
+      }
+    });
+
+    results.addEventListener('click', e => {
+      const item = e.target.closest('.result-item[data-id]');
+      if (item) onSelect(item.dataset.id, item.dataset.name);
+    });
+
+    input.addEventListener('input', () => {
+      clearTimeout(timer); hlIdx = -1;
+      const q = input.value.trim();
+      if (q.length < 2) { results.style.display = 'none'; return; }
+      timer = setTimeout(async () => {
+        try {
+          const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+          const data = await r.json();
+          if (!data.length) {
+            results.innerHTML = '<div class="result-item muted" style="padding:10px 14px">Inga hållplatser hittades</div>';
+          } else {
+            results.innerHTML = data.map(s => {
+              const safe = s.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+              return `<div class="result-item" data-id="${s.id}" data-name="${safe}">
+                <span>${s.name}</span><span class="site-id">#${s.id}</span>
+              </div>`;
+            }).join('');
+          }
+          results.style.display = 'block';
+        } catch (e) {
+          results.innerHTML = `<div class="result-item muted" style="padding:10px 14px">Fel: ${e.message}</div>`;
+          results.style.display = 'block';
+        }
+      }, 280);
+    });
+  }
+
+  // ── Select stop ────────────────────────────────────────────────────────────
+  function selectStop(which, id, name) {
+    stops[which] = { id, name };
+    const input    = document.getElementById(`${which}-search`);
+    const selected = document.getElementById(`${which}-selected`);
+    const results  = document.getElementById(`${which}-results`);
+
+    results.style.display = 'none';
+    input.style.display   = 'none';
+    document.getElementById(`${which}-selected-name`).textContent = `${name} · #${id}`;
+    selected.style.display = 'flex';
+
+    markDone(which, name);
+
+    if (which === 'from') {
+      // Show "to" step
+      document.getElementById('card-to').style.display = '';
+      document.getElementById('output-card').style.display = 'none';
+      setTimeout(() => {
+        document.getElementById('card-to').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        document.getElementById('to-search').focus();
+      }, 80);
+    } else {
+      // Both done — show output
+      document.getElementById('swap-btn').style.display = 'block';
+      renderOutput();
+      document.getElementById('output-card').style.display = '';
+      setTimeout(() => document.getElementById('output-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    }
+  }
+
+  function clearStop(which) {
+    expandStep(which);
+    document.getElementById(`${which}-search`).value = '';
+    document.getElementById(`${which}-search`).focus();
+  }
+
+  // ── Swap ───────────────────────────────────────────────────────────────────
+  function swapStops() {
+    if (!stops.from || !stops.to) return;
+    const tmp = stops.from;
+    stops.from = stops.to;
+    stops.to   = tmp;
+
+    // Update "from" display
+    document.getElementById('from-selected-name').textContent = `${stops.from.name} · #${stops.from.id}`;
+    document.getElementById(`summary-from`).textContent = stops.from.name;
+    // Update "to" display
+    document.getElementById('to-selected-name').textContent = `${stops.to.name} · #${stops.to.id}`;
+    document.getElementById(`summary-to`).textContent = stops.to.name;
+
+    renderOutput();
+  }
+
+  // ── Output ─────────────────────────────────────────────────────────────────
+  function renderOutput() {
+    if (!stops.from || !stops.to) return;
+    const url = `${location.origin}/journey.html?fromSiteId=${stops.from.id}&toSiteId=${stops.to.id}`;
+    document.getElementById('url-block').textContent = url;
+    document.getElementById('open-link').href = url;
+    // Keep back link in sync with currently selected stops
+    document.getElementById('back-link').href = `/journey.html?fromSiteId=${stops.from.id}&toSiteId=${stops.to.id}`;
+  }
+
+  function copyUrl(btn) {
+    const text = document.getElementById('url-block').textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const orig = btn.textContent;
+      btn.textContent = 'Kopierat ✓';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 2000);
+    });
+  }
+
+  // ── Wire search inputs ─────────────────────────────────────────────────────
+  wireSearch('from-search', 'from-results', (id, name) => selectStop('from', id, name));
+  wireSearch('to-search',   'to-results',   (id, name) => selectStop('to',   id, name));
+
+  // ── Pre-fill from URL params ───────────────────────────────────────────────
+  async function prefill() {
+    const fromId = _up.get('fromSiteId') || _up.get('siteId');
+    const toId   = _up.get('toSiteId');
+    if (!fromId) return;
+
+    async function resolveSite(id) {
+      const r = await fetch(`/api/site?siteId=${encodeURIComponent(id)}`);
+      if (!r.ok) return null;
+      const s = await r.json();
+      return s.error ? null : { id, name: s.name || `Hållplats ${id}` };
+    }
+
+    try {
+      const [from, to] = await Promise.all([resolveSite(fromId), toId ? resolveSite(toId) : null]);
+      if (from) selectStop('from', from.id, from.name);
+      if (to)   selectStop('to',   to.id,   to.name);
+    } catch (_) {}
+  }
+
+  prefill();
+</script>
+</body>
+</html>
