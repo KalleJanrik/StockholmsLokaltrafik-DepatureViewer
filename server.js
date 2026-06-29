@@ -2,7 +2,6 @@ require('dotenv').config();
 const express = require('express');
 const fetch = require('node-fetch');
 const cors = require('cors');
-const GtfsRealtimeBindings = require('gtfs-realtime-bindings');
 const path = require('path');
 const fs = require('fs');
 
@@ -17,600 +16,249 @@ const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
 const SL_JP_BASE = 'https://journeyplanner.integration.sl.se/v2';
 
-// SL site IDs (e.g. 9192) → Journey Planner global stop ID (e.g. 9091001000009192)
+// SL site IDs (e.g. 9192) -> Journey Planner global stop ID (e.g. 9091001000009192)
 function toJpStopId(siteId) {
   return '9091001' + String(siteId).padStart(9, '0');
 }
-// DIRECTION_CODE: SL Transport API direction (1 or 2) — filters departure board.
-// Set by the setup wizard via URL param; can also be set in .env as a server-wide default.
+
 const DIRECTION_CODE = (process.env.DIRECTION_CODE !== undefined && process.env.DIRECTION_CODE !== '')
   ? parseInt(process.env.DIRECTION_CODE, 10) : null;
-// DIRECTION_ID: GTFS direction (0 or 1) — filters vehicle positions on the map.
-// Advanced use only; set in .env, not exposed via setup wizard.
 const DIRECTION_ID = (process.env.DIRECTION_ID !== undefined && process.env.DIRECTION_ID !== '')
   ? parseInt(process.env.DIRECTION_ID, 10) : -1;
 
 const SL_BASE = 'https://transport.integration.sl.se/v1';
 
-// ── Per-request param helper ──────────────────────────────────────────────────
-// Lets URL query params override env defaults so one server can power
-// multiple Home Assistant cards for different stops / lines.
+// Per-request param helper
 function getParams(req) {
-  // directionCode: SL Transport API direction_code (1 or 2). Set by setup wizard via URL param.
-  // directionId:   GTFS direction_id (0 or 1). Advanced use only, comes from .env DIRECTION_ID.
   const directionCode = (req.query.directionCode !== undefined && req.query.directionCode !== '')
     ? parseInt(req.query.directionCode, 10) : DIRECTION_CODE;
   return {
     siteId:        req.query.siteId || SITE_ID,
     line:          req.query.line   || LINE_DESIGNATION,
-    directionCode,       // SL API: 1 or 2 — used for departure filtering
-    directionId: DIRECTION_ID, // GTFS: 0 or 1 — used for vehicle filtering (env only)
+    directionCode,
+    directionId: DIRECTION_ID,
   };
 }
 
-// ── SL sites cache (used for stop search) ────────────────────────────────────
+// SL sites cache
 let sitesCache = null;
 let sitesCacheTime = 0;
 
 async function getSites() {
   if (sitesCache && Date.now() - sitesCacheTime < 3_600_000) return sitesCache;
-  console.log('[SL sites] Fetching all stops…');
+  console.log('[SL sites] Fetching all stops...');
   const r = await fetch(`${SL_BASE}/sites?expand=false`);
   if (!r.ok) throw new Error(`SL sites HTTP ${r.status}`);
   const raw = await r.json();
-  // API may return a plain array or a wrapped object
   const arr = Array.isArray(raw) ? raw : (raw.data ?? raw.sites ?? raw.ResponseData ?? Object.values(raw).find(Array.isArray) ?? []);
-  console.log(`[SL sites] ${arr.length} stops loaded ✓`);
+  console.log(`[SL sites] ${arr.length} stops loaded`);
   sitesCache = arr;
   sitesCacheTime = Date.now();
   return sitesCache;
 }
 
-// ── GTFS static trip → line lookup ───────────────────────────────────────────
-// When available, gives exact matching (tripId → "188").
-// Falls back to OSM proximity when static key returns 403.
-// Disk cache avoids re-downloading on every server restart (Trafiklab rate limit: 60/30d).
-let tripToLine = new Map();
-let gtfsBuildTime = 0;
-let gtfsLoading = false;
-const GTFS_TTL      = 7 * 24 * 60 * 60 * 1000; // 7 days in-memory / on-disk
-const GTFS_CACHE_FILE = path.join(__dirname, '.gtfs-cache.json');
-
-function loadGtfsDiskCache() {
+// ── /api/search ──────────────────────────────────────────────────────────────
+app.get('/api/search', async (req, res) => {
   try {
-    const raw  = fs.readFileSync(GTFS_CACHE_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    if (data.time && Date.now() - data.time < GTFS_TTL && Array.isArray(data.trips)) {
-      tripToLine    = new Map(data.trips);
-      gtfsBuildTime = data.time;
-      const routes = data.routes || {};
-      const routeKeys = Object.keys(routes);
-      if (routeKeys.length > 0) {
-        for (const [lineRef, entry] of Object.entries(routes)) routeCache.set(lineRef, entry);
-        console.log(`[GTFS static] Loaded ${tripToLine.size} trips + ${routeKeys.length} route shape(s) from disk cache ✓`);
-        return true;
-      }
-      // Old cache format — has trips but no route shapes. Re-download to build shapes.
-      console.log('[GTFS static] Cache has no route shapes — re-downloading to build them (one-time)…');
-      return false;
-    }
-  } catch (_) {}
-  return false;
-}
-
-function saveGtfsDiskCache() {
-  try {
-    const routes = {};
-    for (const [lineRef, entry] of routeCache.entries()) routes[lineRef] = entry;
-    fs.writeFileSync(GTFS_CACHE_FILE, JSON.stringify({ time: gtfsBuildTime, trips: [...tripToLine.entries()], routes }));
-    console.log('[GTFS static] Disk cache saved ✓');
+    const q = (req.query.q || '').trim().toLowerCase();
+    if (!q) return res.json([]);
+    const sites = await getSites();
+    const results = sites
+      .filter(s => s.name && s.name.toLowerCase().includes(q))
+      .slice(0, 20)
+      .map(s => ({ id: String(s.id), name: s.name }));
+    res.json(results);
   } catch (e) {
-    console.warn('[GTFS static] Could not save disk cache:', e.message);
+    console.error('[/api/search]', e.message);
+    res.status(500).json({ error: e.message });
   }
-}
-
-function parseCsvLine(line) {
-  const fields = [];
-  let cur = '', inQ = false;
-  for (const ch of line) {
-    if (ch === '"') { inQ = !inQ; continue; }
-    if (ch === ',' && !inQ) { fields.push(cur.trim()); cur = ''; continue; }
-    cur += ch;
-  }
-  fields.push(cur.trim());
-  return fields;
-}
-
-async function buildStaticLookup() {
-  if (!TRAFIKLAB_STATIC_KEY) return;
-  if (Date.now() - gtfsBuildTime < GTFS_TTL && tripToLine.size > 0 && routeCache.size > 0) return;
-  if (gtfsLoading) return;
-  // Check disk cache before hitting the network (saves Trafiklab quota).
-  // Returns false if cache is old-format (no route shapes) — fall through to re-download.
-  if (loadGtfsDiskCache()) return;
-  gtfsLoading = true;
-  // Reset in case partial data was loaded from old-format cache
-  tripToLine    = new Map();
-  gtfsBuildTime = 0;
-
-  console.log('[GTFS static] Downloading SL zip (cached for 7 days)…');
-  try {
-    const unzipper = require('unzipper');
-    const r = await fetch(`https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=${TRAFIKLAB_STATIC_KEY}`);
-    if (!r.ok) throw new Error(`HTTP ${r.status} — check TRAFIKLAB_STATIC_KEY has GTFS Regional access`);
-
-    const buffer = await r.buffer();
-    const dir = await unzipper.Open.buffer(buffer);
-
-    const readFile = async name => {
-      const f = dir.files.find(x => x.path === name);
-      if (!f) throw new Error(`${name} not found in zip`);
-      return (await f.buffer()).toString('utf8');
-    };
-
-    // routes.txt → route_id : { name, routeType }
-    const routeLines = (await readFile('routes.txt')).split(/\r?\n/);
-    const rh = parseCsvLine(routeLines[0]);
-    const rIdI = rh.indexOf('route_id'), rNameI = rh.indexOf('route_short_name'), rTypeI = rh.indexOf('route_type');
-    const routeMap = new Map();
-    for (const row of routeLines.slice(1)) {
-      if (!row.trim()) continue;
-      const c = parseCsvLine(row);
-      if (c[rIdI] && c[rNameI]) {
-        routeMap.set(c[rIdI], {
-          name: c[rNameI],
-          routeType: rTypeI >= 0 && c[rTypeI] !== '' ? parseInt(c[rTypeI], 10) : 3,
-        });
-      }
-    }
-
-    // trips.txt → trip_id : { line, direction, routeType }
-    const tripLines = (await readFile('trips.txt')).split(/\r?\n/);
-    const th = parseCsvLine(tripLines[0]);
-    const tIdI = th.indexOf('trip_id'), tRIdI = th.indexOf('route_id'), tDirI = th.indexOf('direction_id');
-    const lookup = new Map();
-    for (const row of tripLines.slice(1)) {
-      if (!row.trim()) continue;
-      const c = parseCsvLine(row);
-      if (c[tIdI] && c[tRIdI]) {
-        const routeInfo = routeMap.get(c[tRIdI]);
-        lookup.set(c[tIdI], {
-          line: routeInfo?.name || '',
-          direction: tDirI >= 0 && c[tDirI] !== '' ? parseInt(c[tDirI], 10) : -1,
-          routeType: routeInfo?.routeType ?? 3,
-        });
-      }
-    }
-
-    tripToLine = lookup;
-    gtfsBuildTime = Date.now();
-    console.log(`[GTFS static] ${tripToLine.size} trips indexed ✓ — using exact line matching`);
-    saveGtfsDiskCache();
-
-    // ── Build route shapes from shapes.txt ───────────────────────────────────
-    // Collect one shape_id per line name from trips.txt (prefer direction_id 0)
-    const shIdxInTrips = th.indexOf('shape_id');
-    if (shIdxInTrips >= 0) {
-      const lineShapeIds = new Map(); // lineName → shape_id
-      for (const row of tripLines.slice(1)) {
-        if (!row.trim()) continue;
-        const c = parseCsvLine(row);
-        const routeInfo = routeMap.get(c[tRIdI]);
-        if (!routeInfo || !c[shIdxInTrips]) continue;
-        const lineName = routeInfo.name;
-        if (!lineShapeIds.has(lineName)) {
-          lineShapeIds.set(lineName, c[shIdxInTrips]);
-        } else if (tDirI >= 0 && c[tDirI] === '0') {
-          // Prefer direction 0 (outbound) so we always get a consistent shape
-          lineShapeIds.set(lineName, c[shIdxInTrips]);
-        }
-      }
-
-      // Invert to shape_id → lineName for fast lookup while scanning shapes.txt
-      const neededShapes = new Map();
-      for (const [lineName, shapeId] of lineShapeIds.entries()) neededShapes.set(shapeId, lineName);
-
-      try {
-        const shapeLines = (await readFile('shapes.txt')).split(/\r?\n/);
-        const sh = parseCsvLine(shapeLines[0]);
-        const sIdI  = sh.indexOf('shape_id');
-        const sLatI = sh.indexOf('shape_pt_lat');
-        const sLonI = sh.indexOf('shape_pt_lon');
-        const sSeqI = sh.indexOf('shape_pt_sequence');
-
-        // Collect points only for the shape_ids we care about
-        const collector = new Map(); // shape_id → [{seq,lat,lon}]
-        for (const row of shapeLines.slice(1)) {
-          if (!row.trim()) continue;
-          const c = parseCsvLine(row);
-          const sid = c[sIdI];
-          if (!sid || !neededShapes.has(sid)) continue;
-          if (!collector.has(sid)) collector.set(sid, []);
-          collector.get(sid).push({ seq: parseInt(c[sSeqI], 10), lat: parseFloat(c[sLatI]), lon: parseFloat(c[sLonI]) });
-        }
-
-        let built = 0;
-        for (const [shapeId, pts] of collector.entries()) {
-          const lineName = neededShapes.get(shapeId);
-          if (!lineName) continue;
-          pts.sort((a, b) => a.seq - b.seq);
-          const points = pts.map(p => [p.lat, p.lon]);
-          const segments = [];
-          for (let i = 0; i < points.length - 1; i++) segments.push([points[i], points[i + 1]]);
-          routeCache.set(lineName, { segments, points, fetchTime: Date.now() });
-          built++;
-        }
-        if (built > 0) {
-          console.log(`[GTFS static] Built ${built} route shape(s) from shapes.txt ✓`);
-          saveRouteDiskCache();
-        }
-      } catch (e) {
-        console.warn('[GTFS static] Could not parse shapes.txt:', e.message);
-      }
-    }
-  } catch (err) {
-    console.warn(`[GTFS static] Failed: ${err.message} — OSM proximity filter remains active`);
-  } finally {
-    gtfsLoading = false;
-  }
-}
-
-// ── OSM route shape ───────────────────────────────────────────────────────────
-// Cached per line so multiple lines (via URL params) can be served from one server.
-// Also used to proximity-filter GTFS-RT vehicles when static GTFS is not loaded.
-
-const routeCache = new Map(); // lineRef → { segments, points, fetchTime }
-const ROUTE_TTL       = 30 * 24 * 60 * 60 * 1000; // 30 days — routes rarely change
-const ROUTE_CACHE_FILE = path.join(__dirname, '.route-cache.json');
-
-function loadRouteDiskCache() {
-  try {
-    const raw  = fs.readFileSync(ROUTE_CACHE_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    let loaded = 0;
-    for (const [lineRef, entry] of Object.entries(data)) {
-      if (entry.fetchTime && Date.now() - entry.fetchTime < ROUTE_TTL && entry.segments) {
-        routeCache.set(lineRef, entry);
-        loaded++;
-      }
-    }
-    if (loaded > 0) console.log(`[OSM] Loaded ${loaded} route shape(s) from disk cache ✓`);
-  } catch (_) {}
-}
-
-function saveRouteDiskCache() {
-  try {
-    const obj = {};
-    for (const [lineRef, entry] of routeCache.entries()) obj[lineRef] = entry;
-    fs.writeFileSync(ROUTE_CACHE_FILE, JSON.stringify(obj));
-  } catch (e) {
-    console.warn('[OSM] Could not save route cache:', e.message);
-  }
-}
-
-// Route shapes are built from GTFS shapes.txt during buildStaticLookup().
-// No external API calls needed — routeCache is populated at startup.
-
-// ── Point-to-route proximity ──────────────────────────────────────────────────
-function ptToSegDist(lat, lon, lat1, lon1, lat2, lon2) {
-  const cosLat = Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
-  const dx = (lon2 - lon1) * cosLat;
-  const dy = lat2 - lat1;
-  const lenSq = dx * dx + dy * dy;
-  const px = (lon - lon1) * cosLat;
-  const py = lat - lat1;
-  const t = lenSq > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq)) : 0;
-  const ex = px - t * dx;
-  const ey = py - t * dy;
-  const R = 111_320;
-  return Math.sqrt(ex * ex * cosLat * cosLat + ey * ey) * R;
-}
-
-function isNearRoute(lat, lon, lineRef = LINE_DESIGNATION, maxMeters = 120) {
-  const cached = routeCache.get(lineRef);
-  if (!cached) return true; // no shape yet, let everything through
-  for (const seg of cached.segments) {
-    for (let i = 0; i < seg.length - 1; i++) {
-      if (ptToSegDist(lat, lon, seg[i][0], seg[i][1], seg[i+1][0], seg[i+1][1]) < maxMeters) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-// ── GID-based exact match (works for the few routes that do have route_id) ───
-function matchesLineExact(vehicle, lineDesignation) {
-  if (!lineDesignation) return true;
-  const line = lineDesignation.replace(/^0+/, '');
-  const gid  = `9011001${line.padStart(4, '0')}00000`;
-  return (
-    vehicle.lineName === line ||
-    vehicle.lineName === lineDesignation ||
-    vehicle.routeId  === gid  ||
-    vehicle.routeId  === line ||
-    vehicle.routeId.endsWith(`_${line}`)
-  );
-}
-
-function matchesLine(vehicle, lineDesignation, directionId = DIRECTION_ID) {
-  if (!lineDesignation) return true;
-  // Line match
-  let lineMatches;
-  if (tripToLine.size > 0) {
-    lineMatches = matchesLineExact(vehicle, lineDesignation);
-  } else {
-    lineMatches = matchesLineExact(vehicle, lineDesignation) || isNearRoute(vehicle.lat, vehicle.lon, lineDesignation);
-  }
-  if (!lineMatches) return false;
-  // Direction filter (only applied when directionId is set and vehicle has direction info)
-  if (directionId >= 0 && vehicle.direction >= 0 && vehicle.direction !== directionId) return false;
-  return true;
-}
-
-// ── GTFS-RT vehicle positions cache ──────────────────────────────────────────
-let vehicleCache = null;
-let vehicleCacheTime = 0;
-const VEHICLE_CACHE_TTL = 10_000;
-
-async function fetchAllVehicles() {
-  const now = Date.now();
-  if (vehicleCache && now - vehicleCacheTime < VEHICLE_CACHE_TTL) return vehicleCache;
-
-  const url = `https://opendata.samtrafiken.se/gtfs-rt/sl/VehiclePositions.pb?key=${TRAFIKLAB_REALTIME_KEY}`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`VehiclePositions HTTP ${r.status}`);
-
-  const buffer = await r.buffer();
-  const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(buffer);
-
-  const vehicles = feed.entity
-    .filter(e => e.vehicle && e.vehicle.position)
-    .map(e => {
-      const v = e.vehicle;
-      const tripId      = v.trip?.tripId  || v.trip?.trip_id  || '';
-      const routeId     = v.trip?.routeId || v.trip?.route_id || '';
-      // 1. Exact match from static GTFS lookup
-      // 2. Decode GID for routes that do have route_id in the feed
-      const tripInfo = (tripToLine.size > 0 && tripId) ? tripToLine.get(tripId) : null;
-      let lineName = tripInfo?.line || '';
-      const direction = tripInfo?.direction ?? -1;
-      const routeType = tripInfo?.routeType ?? 3; // 0=tram,1=metro,2=rail,3=bus,4=ferry
-      if (!lineName && routeId) {
-        const m = routeId.match(/^9011\d{3}(\d{4})00000$/);
-        lineName = m ? String(parseInt(m[1], 10)) : routeId;
-      }
-      return {
-        id: e.id,
-        lat: v.position.latitude,
-        lon: v.position.longitude,
-        bearing: v.position.bearing || 0,
-        speed: v.position.speed || 0,
-        tripId,
-        routeId,
-        lineName,
-        direction,
-        routeType,
-      };
-    });
-
-  vehicleCache = vehicles;
-  vehicleCacheTime = now;
-  return vehicles;
-}
-
-// ── /api/config ───────────────────────────────────────────────────────────────
-app.get('/api/config', (req, res) => {
-  const { siteId, line, directionCode, directionId } = getParams(req);
-  res.json({
-    siteId,
-    lineDesignation: line,
-    hasVehicleTracking: !!TRAFIKLAB_REALTIME_KEY,
-    matchingMethod: tripToLine.size > 0 ? 'gtfs-static' : 'osm-proximity',
-    gtfsTrips: tripToLine.size,
-    routePointCount: routeCache.get(line)?.points?.length ?? 0,
-    directionCode,   // SL API direction (1 or 2) — for departure filtering
-    directionId,     // GTFS direction (0 or 1) — for vehicle filtering (env only)
-  });
 });
 
 // ── /api/site ─────────────────────────────────────────────────────────────────
+// Returns basic info for a single site by siteId
 app.get('/api/site', async (req, res) => {
-  const { siteId } = getParams(req);
   try {
+    const siteId = req.query.siteId || SITE_ID;
     const sites = await getSites();
     const site = sites.find(s => String(s.id) === String(siteId));
-    if (!site) return res.status(404).json({ error: `Site ${siteId} not found` });
-    res.json(site);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (!site) return res.status(404).json({ error: 'Site not found' });
+    res.json({ id: String(site.id), name: site.name });
+  } catch (e) {
+    console.error('[/api/site]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── /api/stop-departures ─────────────────────────────────────────────────────
+// Returns next departures from a stop. No API key needed.
+// Query params: siteId, line (optional filter)
+app.get('/api/stop-departures', async (req, res) => {
+  try {
+    const siteId = req.query.siteId || SITE_ID;
+    const lineFilter = (req.query.line || '').trim().toUpperCase();
+
+    const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/departures`;
+    console.log(`[departures] GET ${url}`);
+    const r = await fetch(url);
+    if (!r.ok) {
+      const txt = await r.text().catch(() => '');
+      console.error(`[departures] HTTP ${r.status}: ${txt.slice(0, 200)}`);
+      return res.status(r.status).json({ error: `SL API HTTP ${r.status}` });
+    }
+
+    const raw = await r.json();
+    // The SL departures API returns { departures: [...] } or a plain array
+    const all = Array.isArray(raw) ? raw
+      : (raw.departures ?? raw.data ?? raw.ResponseData ?? []);
+
+    const departures = all
+      .filter(d => {
+        if (!lineFilter) return true;
+        const line = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
+        return line === lineFilter;
+      })
+      .map(d => {
+        const line = d.line || {};
+        const times = d.display || {};
+        return {
+          line:          line.designation || d.LineNumber || '',
+          destination:   line.towards || d.Destination || d.destination || '',
+          scheduledTime: d.scheduled || d.scheduled_departure || d.ExpectedDateTime || null,
+          expectedTime:  d.expected  || d.expected_departure  || d.ExpectedDateTime || null,
+          mode:          line.transport_mode || d.TransportMode || 'BUS',
+          cancelled:     !!(d.cancelled || d.isCancelled || false),
+          journeyNumber: d.journey?.id || d.JourneyNumber || null,
+        };
+      })
+      .sort((a, b) => {
+        const ta = new Date(a.expectedTime || a.scheduledTime || 0);
+        const tb = new Date(b.expectedTime || b.scheduledTime || 0);
+        return ta - tb;
+      });
+
+    res.json(departures);
+  } catch (e) {
+    console.error('[/api/stop-departures]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ── /api/stop-info ────────────────────────────────────────────────────────────
+app.get('/api/stop-info', async (req, res) => {
+  try {
+    const { siteId } = getParams(req);
+    const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`SL stop-info HTTP ${r.status}`);
+    const data = await r.json();
+    res.json(data);
+  } catch (e) {
+    console.error('[/api/stop-info]', e.message);
+    res.status(500).json({ error: e.message });
   }
 });
 
 // ── /api/departures ───────────────────────────────────────────────────────────
+// Legacy endpoint used by the map view (index.html)
 app.get('/api/departures', async (req, res) => {
-  const { siteId, line, directionCode } = getParams(req);
   try {
-    const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`, { timeout: 10_000 });
+    const { siteId, line, directionCode } = getParams(req);
+    const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/departures`;
+    const r = await fetch(url);
     if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
-    const data = await r.json();
-    let deps = data.departures || [];
+    const raw = await r.json();
+    let all = Array.isArray(raw) ? raw
+      : (raw.departures ?? raw.data ?? raw.ResponseData ?? []);
 
-    if (line) deps = deps.filter(d => d.line?.designation === line);
-
-    // directionCode is the SL Transport API direction_code (1 or 2) — used directly, no conversion.
-    // Fall back to unfiltered if filtering produces nothing (stop only serves one direction, etc.)
+    // Filter by line designation
+    if (line) {
+      const lineUpper = line.toString().toUpperCase();
+      all = all.filter(d => {
+        const dl = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
+        return dl === lineUpper;
+      });
+    }
+    // Filter by directionCode
     if (directionCode != null) {
-      const byDir = deps.filter(d => d.direction_code == null || d.direction_code == directionCode);
-      if (byDir.length > 0) deps = byDir;
+      all = all.filter(d => {
+        const dc = d.direction_code ?? d.DirectionCode ?? d.directionCode;
+        return dc == null || Number(dc) === directionCode;
+      });
     }
 
-    const now = new Date();
-    deps = deps.map(d => {
-      const expected = d.expected ? new Date(d.expected) : new Date(d.scheduled);
-      return { ...d, seconds_until: Math.round((expected - now) / 1000) };
-    });
-
-    res.json(deps.slice(0, 5));
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ── /api/route ────────────────────────────────────────────────────────────────
-// Returns the route polyline for the requested line.
-// Fetches from OSM on demand and caches per line for 24 h.
-app.get('/api/route', (req, res) => {
-  const { line } = getParams(req);
-  if (!line) return res.json({ segments: [], pointCount: 0 });
-  const cached = routeCache.get(line);
-  res.json({ segments: cached?.segments ?? [], pointCount: cached?.points?.length ?? 0 });
-});
-
-// ── /api/vehicles ─────────────────────────────────────────────────────────────
-// ?all=1  → skip line filter, return every vehicle in the feed
-app.get('/api/vehicles', async (req, res) => {
-  if (!TRAFIKLAB_REALTIME_KEY) {
-    return res.json({ vehicles: [], message: 'No TRAFIKLAB_REALTIME_KEY set in .env' });
-  }
-  const { line, directionId } = getParams(req);
-  try {
-    const all = await fetchAllVehicles();
-    const showAll = req.query.all === '1';
-    const vehicles = (!showAll && line) ? all.filter(v => matchesLine(v, line, directionId)) : all;
-    res.json({ vehicles, total: all.length, routePointCount: routeCache.get(line)?.points?.length ?? 0 });
-  } catch (err) {
-    res.status(500).json({ error: err.message, vehicles: [] });
-  }
-});
-
-// ── /api/vehicles/debug ───────────────────────────────────────────────────────
-app.get('/api/vehicles/debug', async (req, res) => {
-  if (!TRAFIKLAB_REALTIME_KEY) return res.json({ error: 'No TRAFIKLAB_REALTIME_KEY' });
-  try {
-    const all = await fetchAllVehicles();
-    const matched = LINE_DESIGNATION ? all.filter(v => matchesLine(v, LINE_DESIGNATION)) : [];
-    res.json({
-      matchingMethod: tripToLine.size > 0 ? 'gtfs-static (exact)' : 'osm-proximity (fallback)',
-      gtfsTrips: tripToLine.size,
-      routePointCount: routeCache.get(LINE_DESIGNATION)?.points?.length ?? 0,
-      totalVehicles: all.length,
-      currentLineDesignation: LINE_DESIGNATION || '(not set)',
-      matchedVehicles: matched.length,
-      matchedSample: matched.slice(0, 5),
-    });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ── /api/search?q=<name> ──────────────────────────────────────────────────────
-// Returns up to 15 SL stops whose name contains the query string.
-app.get('/api/search', async (req, res) => {
-  const q = (req.query.q || '').toLowerCase().trim();
-  if (q.length < 2) return res.json([]);
-  try {
-    const sites = await getSites();
-    const matches = sites
-      .filter(s => s.name?.toLowerCase().includes(q))
-      .slice(0, 15)
-      .map(s => ({ id: s.id, name: s.name }));
-    res.json(matches);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// ── /api/stop-info?siteId=<id> ────────────────────────────────────────────────
-// Returns lines and their directions (with real destination names) for a stop.
-app.get('/api/stop-info', async (req, res) => {
-  const siteId = req.query.siteId;
-  if (!siteId) return res.status(400).json({ error: 'siteId required' });
-  try {
-    const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`, { timeout: 15_000 });
-    if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
-    const data = await r.json();
-    const deps = data.departures || [];
-
-    const linesMap = new Map();
-    for (const d of deps) {
-      const key = d.line?.designation;
-      if (!key) continue;
-      if (!linesMap.has(key)) {
-        linesMap.set(key, { designation: key, mode: d.line?.transport_mode, directions: new Map() });
-      }
-      const code = d.direction_code;
-      const dest = d.destination || d.direction || '';
-      if (code != null && !linesMap.get(key).directions.has(code)) {
-        linesMap.get(key).directions.set(code, dest);
-      }
-    }
-
-    const lines = Array.from(linesMap.values())
-      .sort((a, b) => a.designation.localeCompare(b.designation, undefined, { numeric: true }))
-      .map(l => ({
-        designation: l.designation,
-        mode: l.mode,
-        // directionCode is the raw SL direction_code (1 or 2) — not converted to GTFS direction_id
-        directions: Array.from(l.directions.entries()).map(([code, dest]) => ({
-          directionCode: code,
-          destination: dest,
-        })),
-      }));
-
-    res.json({ siteId, lines });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.json(all.slice(0, 20));
+  } catch (e) {
+    console.error('[/api/departures]', e.message);
+    res.status(500).json({ error: e.message });
   }
 });
 
 // ── /api/journey ──────────────────────────────────────────────────────────────
-// Returns next journeys from one SL stop to another using SL Journey Planner v2.
-// No API key required. URL params: fromSiteId (defaults to SITE_ID), toSiteId (required)
 app.get('/api/journey', async (req, res) => {
-  const fromSiteId = req.query.fromSiteId || req.query.siteId || SITE_ID;
-  const toSiteId   = req.query.toSiteId;
-  if (!toSiteId) return res.status(400).json({ error: 'toSiteId required' });
-
   try {
-    const sites    = await getSites();
-    const fromSite = sites.find(s => String(s.id) === String(fromSiteId));
-    const toSite   = sites.find(s => String(s.id) === String(toSiteId));
-    if (!fromSite) return res.status(404).json({ error: `From stop ${fromSiteId} not found` });
-    if (!toSite)   return res.status(404).json({ error: `To stop ${toSiteId} not found` });
+    const fromSiteId = req.query.fromSiteId || req.query.siteId || SITE_ID;
+    const toSiteId   = req.query.toSiteId   || '';
+    if (!toSiteId) return res.status(400).json({ error: 'toSiteId required' });
 
-    const url = `${SL_JP_BASE}/trips` +
-      `?type_origin=any&name_origin=${toJpStopId(fromSiteId)}` +
-      `&type_destination=any&name_destination=${toJpStopId(toSiteId)}` +
-      `&calc_number_of_trips=3&language=sv&calc_one_direction=true`;
+    const fromId = toJpStopId(fromSiteId);
+    const toId   = toJpStopId(toSiteId);
+    const url    = `${SL_JP_BASE}/journeys?originId=${fromId}&destId=${toId}&date=${new Date().toISOString().slice(0,10)}&time=${new Date().toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'})}&lang=sv`;
 
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`SL Journey Planner HTTP ${r.status}`);
-    const data = await r.json();
-
-    res.json({
-      from:     { id: fromSiteId, name: fromSite.name },
-      to:       { id: toSiteId,   name: toSite.name },
-      journeys: data.journeys || [],
+    const r = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' }
     });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (!r.ok) throw new Error(`SL journey HTTP ${r.status}`);
+    const data = await r.json();
+    res.json(data);
+  } catch (e) {
+    console.error('[/api/journey]', e.message);
+    res.status(500).json({ error: e.message });
   }
 });
 
-// ── Boot ──────────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`SL Bus Tracker → http://localhost:${PORT}`);
-  console.log(`  Stop    : ${SITE_ID}`);
-  console.log(`  Line    : ${LINE_DESIGNATION || '(all)'}`);
-  console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);
-  console.log(`  GTFS-RT : ${TRAFIKLAB_REALTIME_KEY ? 'enabled ✓' : 'disabled — add TRAFIKLAB_REALTIME_KEY to .env'}`);
+// ── Disruptions cache ─────────────────────────────────────────────────────────
+const disruptionsCache = new Map(); // key → { time, data }
+const DISRUPTIONS_TTL = 5 * 60 * 1000; // 5 minutes
 
-  // Load route shape disk cache before GTFS (in case GTFS cache is fresh and skips re-parse)
-  loadRouteDiskCache();
+app.get('/api/disruptions', async (req, res) => {
+  const siteId = req.query.siteId || SITE_ID;
+  const line   = req.query.line   || LINE_DESIGNATION;
+  const cacheKey = `${siteId}:${line}`;
 
-  if (TRAFIKLAB_STATIC_KEY) {
-    buildStaticLookup()
-      .catch(e => console.warn('[GTFS static] Error:', e.message));
+  const hit = disruptionsCache.get(cacheKey);
+  if (hit && Date.now() - hit.time < DISRUPTIONS_TTL) return res.json(hit.data);
+
+  try {
+    const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/deviations`;
+    const r   = await fetch(url);
+    let disruptions = [];
+    if (r.ok) {
+      const raw  = await r.json();
+      const now  = Date.now();
+      const items = Array.isArray(raw) ? raw : (raw.deviations ?? raw.data ?? []);
+      disruptions = items
+        .filter(d => {
+          if (d.validUntilDateTime && new Date(d.validUntilDateTime) < now) return false;
+          if (d.validFromDateTime  && new Date(d.validFromDateTime)  > now) return false;
+          return true;
+        })
+        .map(d => ({
+          id:       d.id ?? d.deviationId ?? null,
+          header:   d.header ?? d.description ?? d.message ?? 'Störning',
+          details:  d.details ?? d.scope ?? null,
+          severity: d.severity ?? d.level ?? 'normal',
+        }));
+    }
+    const result = { disruptions };
+    disruptionsCache.set(cacheKey, { time: Date.now(), data: result });
+    res.json(result);
+  } catch (e) {
+    console.error('[/api/disruptions]', e.message);
+    res.json({ disruptions: [] }); // fail silently — banner stays hidden
   }
+});
+
+// ── Start ─────────────────────────────────────────────────────────────────────
+app.listen(PORT, () => {
+  console.log(`SL Viewer running on http://localhost:${PORT}`);
 });
