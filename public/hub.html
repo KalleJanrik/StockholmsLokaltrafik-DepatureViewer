@@ -130,8 +130,9 @@
       flex-shrink: 0;
       margin-top: 2px;
     }
-    .type-badge.map     { background: rgba(24,119,200,0.2); color: #60a5fa; }
-    .type-badge.journey { background: rgba(99,102,241,0.2); color: #a78bfa; }
+    .type-badge.map        { background: rgba(24,119,200,0.2); color: #60a5fa; }
+    .type-badge.journey    { background: rgba(99,102,241,0.2); color: #a78bfa; }
+    .type-badge.departures { background: rgba(74,222,128,0.15); color: #4ade80; }
 
     .card-name-wrap {
       flex: 1;
@@ -446,6 +447,13 @@
           <div class="opt-desc">Nästa resor från A till B — passar bra som iframe i Home Assistant.</div>
         </div>
       </a>
+      <a href="/departures-setup.html" class="drawer-option">
+        <div class="drawer-option-icon">&#x1F6CF;</div>
+        <div class="drawer-option-text">
+          <div class="opt-title">Avgångstavla</div>
+          <div class="opt-desc">Live-tavla med nästa avgångar från en hållplats — som SL:s riktiga skyltar.</div>
+        </div>
+      </a>
     </div>
     <button class="drawer-cancel" onclick="closeDrawer()">Avbryt</button>
   </div>
@@ -483,8 +491,9 @@
 
     grid.innerHTML = favs.map(f => {
       const isMap     = f.type === 'map';
-      const typeLabel = isMap ? 'Karta' : 'Resa';
-      const typeClass = isMap ? 'map' : 'journey';
+      const isDep     = f.type === 'departures';
+      const typeLabel = isMap ? 'Karta' : isDep ? 'Avgångar' : 'Resa';
+      const typeClass = isMap ? 'map' : isDep ? 'departures' : 'journey';
       const viewHref  = Favs.viewUrl(f);
       const editHref  = Favs.editUrl(f);
 
@@ -496,6 +505,9 @@
           const dir = f.directionLabel ? ` · → ${f.directionLabel}` : '';
           info += `<div class="info-line">Linje ${f.line}${dir}</div>`;
         }
+      } else if (isDep) {
+        info += `<div class="info-line"><strong>${f.stopName || f.siteId}</strong></div>`;
+        if (f.line) info += `<div class="info-line">Linje ${f.line}</div>`;
       } else {
         info += `<div class="info-line"><strong>${f.fromName || f.fromId}</strong></div>`;
         info += `<div class="info-line">→ ${f.toName || f.toId}</div>`;

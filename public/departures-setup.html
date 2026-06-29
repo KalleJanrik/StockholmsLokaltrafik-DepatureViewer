@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Avgangstavla - Installning</title>
+  <script src="/favorites.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f1117;
+      color: #e8eaf0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* -- Topbar ------------------------------------------------------------ */
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+    #topbar-title {
+      flex: 1;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .topbar-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px; height: 30px;
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #8b8fa8;
+      text-decoration: none;
+      font-size: 1rem;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .topbar-btn:hover { background: #353850; color: #e8eaf0; }
+
+    /* -- Content ----------------------------------------------------------- */
+    main {
+      flex: 1;
+      max-width: 500px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* -- Step labels ------------------------------------------------------- */
+    .step-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #45485e;
+      margin-bottom: 8px;
+    }
+
+    /* -- Card -------------------------------------------------------------- */
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .card-body {
+      padding: 16px;
+    }
+
+    /* -- Search input ------------------------------------------------------ */
+    .search-row {
+      display: flex;
+      gap: 8px;
+    }
+    .search-input {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      color: #e8eaf0;
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .search-input:focus { border-color: #1877c8; }
+    .search-input::placeholder { color: #45485e; }
+
+    .search-btn {
+      padding: 9px 14px;
+      background: #1877c8;
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 0.88rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .search-btn:hover { background: #1b88e0; }
+
+    /* -- Dropdown results -------------------------------------------------- */
+    .results-list {
+      margin-top: 8px;
+      display: none;
+      flex-direction: column;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0f1117;
+    }
+    .results-list.open { display: flex; }
+
+    .result-item {
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      color: #e8eaf0;
+      cursor: pointer;
+      border-bottom: 1px solid #1e2130;
+      transition: background 0.1s;
+    }
+    .result-item:last-child { border-bottom: none; }
+    .result-item:hover { background: #13151f; }
+
+    /* -- Selected stop chip ------------------------------------------------ */
+    .selected-chip {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: rgba(24,119,200,0.12);
+      border: 1px solid rgba(24,119,200,0.3);
+      border-radius: 8px;
+    }
+    .selected-chip.show { display: flex; }
+    .chip-name {
+      flex: 1;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #60a5fa;
+    }
+    .chip-clear {
+      background: none;
+      border: none;
+      color: #6b6f88;
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 2px 4px;
+      transition: color 0.15s;
+    }
+    .chip-clear:hover { color: #f04a4a; }
+
+    /* -- Line input -------------------------------------------------------- */
+    .line-input {
+      width: 100%;
+      background: #0f1117;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      color: #e8eaf0;
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .line-input:focus { border-color: #1877c8; }
+    .line-input::placeholder { color: #45485e; }
+
+    .line-hint {
+      font-size: 0.75rem;
+      color: #45485e;
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+
+    /* -- Step 2 output card ------------------------------------------------ */
+    #output-card {
+      display: none;
+    }
+    #output-card.show { display: block; }
+
+    .name-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .name-input {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      color: #e8eaf0;
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .name-input:focus { border-color: #1877c8; }
+
+    .action-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      display: block;
+      width: 100%;
+      padding: 11px 16px;
+      background: #1877c8;
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: center;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: #1b88e0; }
+
+    .btn-ghost {
+      display: block;
+      width: 100%;
+      padding: 10px 16px;
+      background: none;
+      border: 1px solid #2a2d3a;
+      border-radius: 8px;
+      color: #6b6f88;
+      font-size: 0.88rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .btn-ghost:hover { border-color: #3a3e54; color: #e8eaf0; }
+
+    /* -- Skip line button -------------------------------------------------- */
+    .skip-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+    .skip-btn {
+      background: none;
+      border: none;
+      color: #1877c8;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      padding: 4px 0;
+      transition: color 0.15s;
+    }
+    .skip-btn:hover { color: #60a5fa; }
+
+    /* -- Step 2 wrapper ---------------------------------------------------- */
+    #step2-card { display: none; }
+    #step2-card.show { display: block; }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="topbar-title">Avgangstavla - Installning</div>
+  <a href="/hub.html" class="topbar-btn" title="Tillbaka till hub">&#x229e;</a>
+</div>
+
+<main>
+
+  <!-- Step 1: Stop search -->
+  <div>
+    <div class="step-label">Steg 1 - Valj hallplats</div>
+    <div class="card">
+      <div class="card-body">
+        <div class="search-row">
+          <input type="text" id="stop-search" class="search-input"
+                 placeholder="Sok hallplats... t.ex. Tekniska hogskolan"
+                 autocomplete="off" />
+          <button class="search-btn" onclick="doSearch()">Sok</button>
+        </div>
+        <div class="results-list" id="results-list"></div>
+        <div class="selected-chip" id="selected-chip">
+          <span class="chip-name" id="chip-name"></span>
+          <button class="chip-clear" onclick="clearStop()" title="Rensa val">x</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Line filter (optional) -->
+  <div id="step2-card">
+    <div class="step-label">Steg 2 - Linjefiltrer (valfritt)</div>
+    <div class="card">
+      <div class="card-body">
+        <input type="text" id="line-input" class="line-input"
+               placeholder="Filtrera pa linje (valfritt), t.ex. 188"
+               autocomplete="off" />
+        <div class="line-hint">Lamna tomt for att visa alla linjer fran hallplatsen.</div>
+        <div class="skip-row">
+          <button class="skip-btn" onclick="skipLine()">Visa alla linjer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Output card -->
+  <div id="output-card">
+    <div class="step-label">Steg 3 - Spara</div>
+    <div class="card">
+      <div class="card-body">
+        <div class="name-row">
+          <input type="text" id="fav-name" class="name-input" placeholder="Namn pa vyn (valfritt)" />
+        </div>
+        <div class="action-row">
+          <button class="btn-primary" onclick="saveToHub()">+ Spara till hub</button>
+          <a href="#" id="open-link" class="btn-ghost">Oppna utan att spara</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  const _p     = new URLSearchParams(location.search);
+  const favId  = _p.get('favId') || '';
+
+  let selectedSiteId   = '';
+  let selectedStopName = '';
+  let selectedLine     = '';
+
+  // Pre-fill from favId
+  if (favId) {
+    const fav = Favs.get(favId);
+    if (fav && fav.type === 'departures') {
+      selectedSiteId   = fav.siteId   || '';
+      selectedStopName = fav.stopName || fav.siteId || '';
+      selectedLine     = fav.line     || '';
+      document.getElementById('fav-name').value = fav.name || '';
+      if (selectedSiteId) selectStop(selectedSiteId, selectedStopName);
+      if (selectedLine)   document.getElementById('line-input').value = selectedLine;
+    }
+  } else {
+    // Pre-fill from URL params
+    const pSiteId = _p.get('siteId') || '';
+    const pLine   = _p.get('line')   || '';
+    if (pSiteId) {
+      // Fetch name from server then pre-select
+      fetch(`/api/site?siteId=${encodeURIComponent(pSiteId)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data) selectStop(pSiteId, data.name);
+        }).catch(() => selectStop(pSiteId, pSiteId));
+    }
+    if (pLine) {
+      document.getElementById('line-input').value = pLine;
+    }
+  }
+
+  // -- Search --------------------------------------------------------------
+  let searchTimeout = null;
+
+  document.getElementById('stop-search').addEventListener('input', () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(doSearch, 300);
+  });
+
+  document.getElementById('stop-search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+  });
+
+  async function doSearch() {
+    const q = document.getElementById('stop-search').value.trim();
+    if (q.length < 2) {
+      document.getElementById('results-list').classList.remove('open');
+      return;
+    }
+    try {
+      const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+      const results = await r.json();
+      renderResults(results);
+    } catch(e) {
+      console.error(e);
+    }
+  }
+
+  function renderResults(results) {
+    const list = document.getElementById('results-list');
+    if (!results || results.length === 0) {
+      list.innerHTML = '<div class="result-item" style="color:#6b6f88">Inga traffar</div>';
+      list.classList.add('open');
+      return;
+    }
+    list.innerHTML = results.map(r =>
+      `<div class="result-item" onclick="selectStop('${esc(r.id)}', '${esc(r.name)}')">${esc(r.name)}</div>`
+    ).join('');
+    list.classList.add('open');
+  }
+
+  function selectStop(id, name) {
+    selectedSiteId   = id;
+    selectedStopName = name;
+
+    document.getElementById('stop-search').value = '';
+    document.getElementById('results-list').classList.remove('open');
+    document.getElementById('results-list').innerHTML = '';
+
+    document.getElementById('chip-name').textContent = name;
+    document.getElementById('selected-chip').classList.add('show');
+
+    document.getElementById('step2-card').classList.add('show');
+    updateOutputCard();
+  }
+
+  function clearStop() {
+    selectedSiteId   = '';
+    selectedStopName = '';
+    document.getElementById('selected-chip').classList.remove('show');
+    document.getElementById('step2-card').classList.remove('show');
+    document.getElementById('output-card').classList.remove('show');
+    document.getElementById('stop-search').value = '';
+  }
+
+  // -- Line filter ---------------------------------------------------------
+  document.getElementById('line-input').addEventListener('input', () => {
+    selectedLine = document.getElementById('line-input').value.trim();
+    updateOutputCard();
+  });
+
+  function skipLine() {
+    document.getElementById('line-input').value = '';
+    selectedLine = '';
+    updateOutputCard();
+  }
+
+  // -- Output card ---------------------------------------------------------
+  function updateOutputCard() {
+    if (!selectedSiteId) {
+      document.getElementById('output-card').classList.remove('show');
+      return;
+    }
+    document.getElementById('output-card').classList.add('show');
+
+    const params = new URLSearchParams({ siteId: selectedSiteId });
+    if (selectedLine) params.set('line', selectedLine);
+    const url = '/departures.html?' + params.toString();
+    document.getElementById('open-link').href = url;
+
+    // Auto-fill name if empty
+    const nameInput = document.getElementById('fav-name');
+    if (!nameInput.value.trim()) {
+      nameInput.placeholder = selectedLine
+        ? selectedStopName + ' - Linje ' + selectedLine
+        : selectedStopName;
+    }
+  }
+
+  // -- Save ----------------------------------------------------------------
+  function saveToHub() {
+    if (!selectedSiteId) {
+      alert('Valj en hallplats forst.');
+      return;
+    }
+    const customName = document.getElementById('fav-name').value.trim();
+    const favData = {
+      type:     'departures',
+      siteId:   selectedSiteId,
+      stopName: selectedStopName,
+      line:     selectedLine || null,
+    };
+    if (customName) favData.name = customName;
+
+    if (favId) {
+      // Editing existing fav
+      Favs.update(favId, favData);
+    } else {
+      Favs.add(favData);
+    }
+    location.href = '/hub.html';
+  }
+
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  }
+</script>
+</body>
+</html>
