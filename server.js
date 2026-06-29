@@ -14,6 +14,12 @@ const SITE_ID          = process.env.SITE_ID || '9192';
 const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
+const SL_JP_BASE = 'https://journeyplanner.integration.sl.se/v2';
+
+// SL site IDs (e.g. 9192) → Journey Planner global stop ID (e.g. 9091001000009192)
+function toJpStopId(siteId) {
+  return '9091001' + String(siteId).padStart(9, '0');
+}
 // DIRECTION_CODE: SL Transport API direction (1 or 2) — filters departure board.
 // Set by the setup wizard via URL param; can also be set in .env as a server-wide default.
 const DIRECTION_CODE = (process.env.DIRECTION_CODE !== undefined && process.env.DIRECTION_CODE !== '')
@@ -474,6 +480,40 @@ app.get('/api/stop-info', async (req, res) => {
       }));
 
     res.json({ siteId, lines });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── /api/journey ──────────────────────────────────────────────────────────────
+// Returns next journeys from one SL stop to another using SL Journey Planner v2.
+// No API key required. URL params: fromSiteId (defaults to SITE_ID), toSiteId (required)
+app.get('/api/journey', async (req, res) => {
+  const fromSiteId = req.query.fromSiteId || req.query.siteId || SITE_ID;
+  const toSiteId   = req.query.toSiteId;
+  if (!toSiteId) return res.status(400).json({ error: 'toSiteId required' });
+
+  try {
+    const sites    = await getSites();
+    const fromSite = sites.find(s => String(s.id) === String(fromSiteId));
+    const toSite   = sites.find(s => String(s.id) === String(toSiteId));
+    if (!fromSite) return res.status(404).json({ error: `From stop ${fromSiteId} not found` });
+    if (!toSite)   return res.status(404).json({ error: `To stop ${toSiteId} not found` });
+
+    const url = `${SL_JP_BASE}/trips` +
+      `?type_origin=any&name_origin=${toJpStopId(fromSiteId)}` +
+      `&type_destination=any&name_destination=${toJpStopId(toSiteId)}` +
+      `&calc_number_of_trips=3&language=sv&calc_one_direction=true`;
+
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`SL Journey Planner HTTP ${r.status}`);
+    const data = await r.json();
+
+    res.json({
+      from:     { id: fromSiteId, name: fromSite.name },
+      to:       { id: toSiteId,   name: toSite.name },
+      journeys: data.journeys || [],
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

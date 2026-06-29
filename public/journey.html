@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SL Reseplanerare</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f1117;
+      color: #e8eaf0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+
+    #route-label {
+      flex: 1;
+      min-width: 0;
+    }
+    .from-line {
+      font-size: 0.72rem;
+      color: #6b6f88;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .to-line {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #refresh-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #4ade80; flex-shrink: 0;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    #refresh-dot.active {
+      opacity: 1;
+      animation: pulse 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes pulse {
+      from { opacity: 0.4; transform: scale(0.8); }
+      to   { opacity: 1;   transform: scale(1.25); }
+    }
+
+    /* ── Journey list ── */
+    #journey-list { flex: 1; overflow-y: auto; }
+
+    .journey {
+      padding: 11px 14px;
+      border-bottom: 1px solid #1e2130;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .journey:last-child { border-bottom: none; }
+
+    /* Left: departure countdown */
+    .dep-col {
+      flex-shrink: 0;
+      text-align: right;
+      min-width: 58px;
+    }
+    .dep-min {
+      font-size: 1.55rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .dep-min.now  { color: #f04a4a; }
+    .dep-min.soon { color: #f5a623; }
+    .dep-min.ok   { color: #4ade80; }
+    .dep-clock {
+      font-size: 0.7rem;
+      color: #6b6f88;
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Middle: legs + meta */
+    .middle-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .legs {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .leg-chip {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .leg-arrow { color: #3a3e54; font-size: 0.75rem; }
+
+    .journey-meta {
+      font-size: 0.72rem;
+      color: #6b6f88;
+    }
+
+    /* Right: arrival time */
+    .arr-col { flex-shrink: 0; text-align: right; }
+    .arr-label {
+      font-size: 0.65rem;
+      color: #45485e;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .arr-time {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #c8cce0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Messages */
+    .info-msg {
+      padding: 20px 14px;
+      color: #6b6f88;
+      font-size: 0.85rem;
+    }
+    .error-msg {
+      color: #f5a623;
+      background: rgba(245,166,35,0.07);
+      border-left: 3px solid #f5a623;
+      border-radius: 0 4px 4px 0;
+      padding: 10px 12px;
+      margin: 12px;
+      font-size: 0.82rem;
+      line-height: 1.4;
+    }
+    .error-msg small { display: block; color: #6b6f88; font-size: 0.75rem; margin-top: 3px; }
+
+    /* Status bar */
+    #statusbar {
+      padding: 4px 12px;
+      background: #131520;
+      font-size: 0.68rem;
+      color: #45485e;
+      flex-shrink: 0;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="route-label">
+    <div class="from-line" id="from-name">Laddar…</div>
+    <div class="to-line"   id="to-name"></div>
+  </div>
+  <div id="refresh-dot"></div>
+</div>
+
+<div id="journey-list">
+  <div class="info-msg">Hämtar resor…</div>
+</div>
+
+<div id="statusbar">
+  <span>SL Journey Planner v2</span>
+  <span id="status-right"></span>
+</div>
+
+<script>
+  const _up        = new URLSearchParams(location.search);
+  const fromSiteId = _up.get('fromSiteId') || _up.get('siteId') || '';
+  const toSiteId   = _up.get('toSiteId') || '';
+
+  const dot = document.getElementById('refresh-dot');
+
+  if (!fromSiteId || !toSiteId) {
+    document.getElementById('journey-list').innerHTML = `
+      <div class="info-msg">
+        Lägg till <code>fromSiteId</code> och <code>toSiteId</code> i URL:en.<br><br>
+        Exempel: <code>?fromSiteId=9192&amp;toSiteId=1002</code><br>
+        Hitta stop-ID:n via <a href="/setup.html" style="color:#1877c8">Setup</a>.
+      </div>`;
+    document.getElementById('from-name').textContent = 'Konfigurera URL';
+  }
+
+  // ── Colour by SL Journey Planner product class ─────────────────────────────
+  // class 0 = pendeltåg, 2 = tunnelbana, 4 = spårväg/lokalbanor, 5 = buss, 9 = båt
+  function classColor(cls) {
+    switch (cls) {
+      case 0:  return '#9c27b0'; // pendeltåg — purple
+      case 2:  return '#e31e24'; // tunnelbana — red
+      case 4:  return '#4caf50'; // spårväg — green
+      case 9:  return '#00bcd4'; // båt — cyan
+      default: return '#1877c8'; // buss — blue
+    }
+  }
+
+  // ── Time helpers ────────────────────────────────────────────────────────────
+  function fmtTime(iso) {
+    if (!iso) return '?';
+    return new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function secsUntil(iso) {
+    return Math.round((new Date(iso) - Date.now()) / 1000);
+  }
+
+  function fmtCountdown(secs) {
+    if (secs <= 30) return 'Nu';
+    if (secs < 60)  return '<1 min';
+    return `${Math.round(secs / 60)} min`;
+  }
+
+  function depClass(secs) {
+    if (secs <= 60)  return 'now';
+    if (secs <= 180) return 'soon';
+    return 'ok';
+  }
+
+  function fmtDuration(secs) {
+    const m = Math.round(secs / 60);
+    if (m < 60) return `${m} min`;
+    return `${Math.floor(m / 60)} h ${m % 60} min`;
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  function renderJourneys(data) {
+    const list = document.getElementById('journey-list');
+    const journeys = data.journeys || [];
+
+    if (!journeys.length) {
+      list.innerHTML = '<div class="info-msg">Inga resor hittades</div>';
+      return;
+    }
+
+    list.innerHTML = journeys.map(j => {
+      const legs = j.legs || [];
+
+      // Transit legs only (have transportation with a line number)
+      const transitLegs = legs.filter(l => l.transportation?.disassembledName);
+
+      if (!transitLegs.length) return '';
+
+      const firstLeg = transitLegs[0];
+      const lastLeg  = transitLegs[transitLegs.length - 1];
+
+      // Use real-time times where available
+      const depIso = firstLeg.origin?.departureTimeEstimated || firstLeg.origin?.departureTimePlanned;
+      const arrIso = lastLeg.destination?.arrivalTimeEstimated || lastLeg.destination?.arrivalTimePlanned;
+
+      const secs = depIso ? secsUntil(depIso) : 0;
+      const durSecs = j.tripRtDuration || j.tripDuration || 0;
+      const changes = j.interchanges ?? (transitLegs.length - 1);
+
+      // Build leg chips
+      const legsHtml = transitLegs.map((leg, i) => {
+        const cls   = leg.transportation.product?.class ?? 5;
+        const col   = classColor(cls);
+        const label = leg.transportation.disassembledName;
+        const arrow = i > 0 ? '<span class="leg-arrow">→</span>' : '';
+        return `${arrow}<span class="leg-chip" style="background:${col}">${label}</span>`;
+      }).join('');
+
+      const metaParts = [];
+      if (durSecs > 0) metaParts.push(fmtDuration(durSecs));
+      if (changes === 0) metaParts.push('direktresa');
+      else metaParts.push(`${changes} byte${changes > 1 ? 'n' : ''}`);
+
+      return `<div class="journey">
+        <div class="dep-col">
+          <div class="dep-min ${depClass(secs)}">${fmtCountdown(secs)}</div>
+          <div class="dep-clock">${fmtTime(depIso)}</div>
+        </div>
+        <div class="middle-col">
+          <div class="legs">${legsHtml}</div>
+          <div class="journey-meta">${metaParts.join(' · ')}</div>
+        </div>
+        <div class="arr-col">
+          <div class="arr-label">Ankommer</div>
+          <div class="arr-time">${fmtTime(arrIso)}</div>
+        </div>
+      </div>`;
+    }).filter(Boolean).join('');
+
+    if (!list.innerHTML) {
+      list.innerHTML = '<div class="info-msg">Inga resor hittades</div>';
+    }
+  }
+
+  // ── Fetch ───────────────────────────────────────────────────────────────────
+  async function load() {
+    if (!fromSiteId || !toSiteId) return;
+    dot.classList.add('active');
+    try {
+      const r = await fetch(`/api/journey?fromSiteId=${encodeURIComponent(fromSiteId)}&toSiteId=${encodeURIComponent(toSiteId)}`);
+      const data = await r.json();
+      if (data.error) throw new Error(data.error);
+
+      document.getElementById('from-name').textContent = `Från ${data.from?.name || fromSiteId}`;
+      document.getElementById('to-name').textContent   = data.to?.name || toSiteId;
+      document.title = `→ ${data.to?.name || toSiteId}`;
+
+      renderJourneys(data);
+      document.getElementById('status-right').textContent =
+        new Date().toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      document.getElementById('journey-list').innerHTML =
+        `<div class="error-msg">Kunde inte hämta resor<small>${e.message}</small></div>`;
+    } finally {
+      dot.classList.remove('active');
+    }
+  }
+
+  if (fromSiteId && toSiteId) {
+    load();
+    setInterval(load, 60_000);
+  }
+</script>
+</body>
+</html>
