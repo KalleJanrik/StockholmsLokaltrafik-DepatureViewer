@@ -1,12 +1,12 @@
 /**
- * SL Viewer — shared favorites library
+ * SL Viewer -- shared favorites library
  * All pages include this via <script src="/favorites.js">
  */
 
 const SL_FAV_KEY = 'sl-favorites';
 
 window.Favs = {
-  /* ── CRUD ─────────────────────────────────────────────────────────────── */
+  /* -- CRUD --------------------------------------------------------------- */
   getAll() {
     try { return JSON.parse(localStorage.getItem(SL_FAV_KEY) || '[]'); }
     catch(_) { return []; }
@@ -44,11 +44,12 @@ window.Favs = {
     this._save(this.getAll().filter(f => f.id !== id));
   },
 
-  /* ── URL builders ─────────────────────────────────────────────────────── */
+  /* -- URL builders ------------------------------------------------------- */
   viewUrl(fav) {
     if (fav.type === 'map') {
       const p = new URLSearchParams({ siteId: fav.siteId });
-      if (fav.line)            p.set('line',          fav.line);
+      const lineStr = Array.isArray(fav.lines) ? fav.lines.join(',') : (fav.line || null);
+      if (lineStr) p.set('line', lineStr);
       if (fav.directionCode != null) p.set('directionCode', String(fav.directionCode));
       p.set('favId', fav.id);
       return '/?' + p.toString();
@@ -56,26 +57,33 @@ window.Favs = {
     if (fav.type === 'journey') {
       return `/journey.html?fromSiteId=${fav.fromId}&toSiteId=${fav.toId}&favId=${fav.id}`;
     }
+    if (fav.type === 'departures') {
+      const p = new URLSearchParams({ siteId: fav.siteId });
+      if (fav.line) p.set('line', fav.line);
+      p.set('favId', fav.id);
+      return '/departures.html?' + p.toString();
+    }
     return '/hub.html';
   },
 
   editUrl(fav) {
-    return fav.type === 'map'
-      ? `/setup.html?favId=${fav.id}`
-      : `/journey-setup.html?favId=${fav.id}`;
+    if (fav.type === 'map')        return `/setup.html?favId=${fav.id}`;
+    if (fav.type === 'journey')    return `/journey-setup.html?favId=${fav.id}`;
+    if (fav.type === 'departures') return `/departures-setup.html?favId=${fav.id}`;
+    return '/hub.html';
   },
 
-  /* ── Default name generators ──────────────────────────────────────────── */
+  /* -- Default name generators -------------------------------------------- */
   defaultName(fav) {
     if (fav.type === 'map') {
-      return fav.stopName
-        ? (fav.line ? `${fav.stopName} · ${fav.line}` : fav.stopName)
-        : 'Avgångstavla';
+      const lineDisplay = Array.isArray(fav.lines) ? fav.lines.join(', ') : fav.line;
+      return fav.stopName ? (lineDisplay ? `${fav.stopName} · ${lineDisplay}` : fav.stopName) : 'Avgångstavla';
     }
     if (fav.type === 'journey') {
-      return (fav.fromName && fav.toName)
-        ? `${fav.fromName} → ${fav.toName}`
-        : 'Resa';
+      return (fav.fromName && fav.toName) ? fav.fromName + ' → ' + fav.toName : 'Resa';
+    }
+    if (fav.type === 'departures') {
+      return fav.stopName ? (fav.line ? fav.stopName + ' · ' + fav.line : fav.stopName) : 'Avgångstavla';
     }
     return 'Vy';
   },

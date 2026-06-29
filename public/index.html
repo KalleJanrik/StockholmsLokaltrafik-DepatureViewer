@@ -308,6 +308,29 @@
       height: 18px;
       box-shadow: 0 0 0 3px rgba(245,197,24,0.4);
     }
+
+    /* ── Multi-line legend ── */
+    #line-legend {
+      position: absolute;
+      bottom: 30px; left: 10px;
+      z-index: 1000;
+      background: rgba(15,17,23,0.85);
+      border: 1px solid #2a2d3a;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      color: #e8eaf0;
+      display: flex;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -324,6 +347,7 @@
 
 <div id="main">
   <div id="map"></div>
+  <div id="line-legend" style="display:none"></div>
   <div id="departures-panel">
     <div id="panel-header">
       <h2>Nästa avgångar</h2>
@@ -347,6 +371,14 @@
 <script>
   // ── URL params (override .env defaults per-request) ───────────────────────
   const _up = new URLSearchParams(location.search);
+  const siteId = _up.get('siteId') || '';
+  const lineParam = _up.get('line') || '';
+  const lines = lineParam ? lineParam.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+  // ── Multi-line color palette ───────────────────────────────────────────────
+  const LINE_COLORS = ['#1877c8','#f5a623','#4ade80','#e879f9','#fb923c'];
+  function lineColor(idx) { return LINE_COLORS[idx % LINE_COLORS.length]; }
+
   function apiUrl(path, extra) {
     const p = new URLSearchParams();
     if (_up.get('siteId'))        p.set('siteId',        _up.get('siteId'));
@@ -362,6 +394,8 @@
   // ── State ──────────────────────────────────────────────────────────────────
   let map, stopMarker, vehicleLayer, allVehicleLayer, routeLayer;
   let config = {};
+  // Per-line vehicle layers (multi-line mode)
+  const lineVehicleLayers = [];
   let stopInfo = null;
   let busesVisible = true;
   let allBusesVisible = false;
@@ -424,6 +458,18 @@
     // Tracked-line vehicle layer (always on top)
     vehicleLayer = L.layerGroup().addTo(map);
 
+    // Per-line vehicle layers (multi-line mode)
+    lines.forEach(() => lineVehicleLayers.push(L.layerGroup().addTo(map)));
+
+    // Build legend for multi-line mode
+    if (lines.length > 1) {
+      const legend = document.getElementById('line-legend');
+      legend.innerHTML = lines.map((ln, i) =>
+        `<span><span class="legend-dot" style="background:${lineColor(i)}"></span>${ln}</span>`
+      ).join('');
+      legend.style.display = 'flex';
+    }
+
     map.setView([lat, lon], 15);
     loadRoute();
   }
@@ -431,21 +477,46 @@
   // ── Load route shape ──────────────────────────────────────────────────────
   async function loadRoute() {
     if (!map) return;
-    try {
-      const r = await fetch(apiUrl('/api/route'));
-      const data = await r.json();
-      routeLayer.clearLayers();
-      if (data.segments && data.segments.length > 0) {
-        for (const seg of data.segments) {
+    routeLayer.clearLayers();
+
+    if (lines.length > 1) {
+      // Multi-line: fetch each line's route in parallel, draw in its color
+      const results = await Promise.all(
+        lines.map((ln, i) =>
+          fetch(`/api/route?siteId=${encodeURIComponent(siteId)}&line=${encodeURIComponent(ln)}`)
+            .then(r => r.json())
+            .then(data => ({ data, colorIdx: i }))
+            .catch(() => null)
+        )
+      );
+      for (const res of results) {
+        if (!res || !res.data?.segments?.length) continue;
+        for (const seg of res.data.segments) {
           L.polyline(seg, {
-            color: '#1877c8',
+            color: lineColor(res.colorIdx),
             weight: 4,
-            opacity: 0.55,
+            opacity: 0.6,
             lineJoin: 'round',
           }).addTo(routeLayer);
         }
       }
-    } catch (_) {}
+    } else {
+      // Single-line: existing behavior
+      try {
+        const r = await fetch(apiUrl('/api/route'));
+        const data = await r.json();
+        if (data.segments && data.segments.length > 0) {
+          for (const seg of data.segments) {
+            L.polyline(seg, {
+              color: '#1877c8',
+              weight: 4,
+              opacity: 0.55,
+              lineJoin: 'round',
+            }).addTo(routeLayer);
+          }
+        }
+      } catch (_) {}
+    }
   }
 
   // ── Load config ───────────────────────────────────────────────────────────
@@ -453,7 +524,12 @@
     const r = await fetch(apiUrl('/api/config'));
     config = await r.json();
 
-    if (config.lineDesignation) {
+    // Show line badge: prefer parsed lines array (multi-line), else server config
+    if (lines.length > 0) {
+      const badge = document.getElementById('line-badge');
+      badge.textContent = lines.join(', ');
+      badge.style.display = '';
+    } else if (config.lineDesignation) {
       const badge = document.getElementById('line-badge');
       badge.textContent = config.lineDesignation;
       badge.style.display = '';
@@ -667,42 +743,105 @@
     });
   }
 
+  // Direct-color vehicle icon for multi-line mode (color already resolved by line index)
+  function makeVehicleIconColored(bearing, col) {
+    const w = 20, h = 26;
+    const cx = w / 2, cy = h / 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"
+        style="overflow:visible;filter:drop-shadow(0 1px 4px rgba(0,0,0,0.7))">
+      <g transform="rotate(${bearing} ${cx} ${cy})">
+        <polygon points="${cx},2 ${w-2},${h-4} ${cx},${h-9} 2,${h-4}"
+          fill="${col}" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+      </g>
+    </svg>`;
+    return L.divIcon({
+      html: svg,
+      className: '',
+      iconSize:   [w, h],
+      iconAnchor: [cx, cy],
+    });
+  }
+
+  // ── Fetch vehicles for all tracked lines (tagged with color index) ─────────
+  async function fetchAllTrackedVehicles() {
+    if (!lines.length) return [];
+    const results = await Promise.all(
+      lines.map((ln, i) =>
+        fetch(`/api/vehicles?siteId=${encodeURIComponent(siteId)}&line=${encodeURIComponent(ln)}`)
+          .then(r => r.json())
+          .then(data => (data.vehicles || []).map(v => ({ ...v, _line: ln, _colorIdx: i })))
+          .catch(() => [])
+      )
+    );
+    return results.flat();
+  }
+
   // ── Load vehicle positions ────────────────────────────────────────────────
   async function loadVehicles() {
     if (!config.hasVehicleTracking || !vehicleLayer) return;
 
     try {
-      const r = await fetch(apiUrl('/api/vehicles'));
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const data = await r.json();
-      vehicleLayer.clearLayers();
-
-      const vehicles = data.vehicles || [];
       const stopLat = stopInfo?.lat;
       const stopLon = stopInfo?.lon;
+      let vehicles;
 
-      vehicles.forEach(v => {
-        const speedKmh = Math.round((v.speed || 0) * 3.6);
-        const bearing = Math.round(v.bearing || 0);
-        const dirLabel = v.direction >= 0 ? `Riktning ${v.direction} (GTFS)` : 'Riktning okänd';
+      if (lines.length > 1) {
+        // Multi-line mode: fetch per-line and place each in its own layer
+        vehicles = await fetchAllTrackedVehicles();
 
-        // Approximate ETA to stop based on straight-line distance + current speed
-        let etaLine = '';
-        if (stopLat && stopLon && v.speed > 2) {
-          const distKm = haversineKm(v.lat, v.lon, stopLat, stopLon);
-          const etaMin = Math.round(distKm / speedKmh * 60);
-          if (etaMin >= 0 && etaMin < 60) {
-            etaLine = `<br>~${etaMin} min till hållplatsen`;
+        // Clear all per-line layers
+        lineVehicleLayers.forEach(l => l.clearLayers());
+
+        vehicles.forEach(v => {
+          const speedKmh = Math.round((v.speed || 0) * 3.6);
+          const bearing = Math.round(v.bearing || 0);
+          const dirLabel = v.direction >= 0 ? `Riktning ${v.direction} (GTFS)` : 'Riktning okänd';
+          const col = lineColor(v._colorIdx);
+
+          let etaLine = '';
+          if (stopLat && stopLon && v.speed > 2) {
+            const distKm = haversineKm(v.lat, v.lon, stopLat, stopLon);
+            const etaMin = Math.round(distKm / speedKmh * 60);
+            if (etaMin >= 0 && etaMin < 60) etaLine = `<br>~${etaMin} min till hållplatsen`;
           }
-        }
 
-        L.marker([v.lat, v.lon], { icon: makeVehicleIcon(v.bearing || 0, inferRouteType(v.lineName, v.routeType), v.lineName) })
-          .addTo(vehicleLayer)
-          .bindPopup(
-            `<b>Linje ${config.lineDesignation || v.lineName || '?'}</b><br>` +
-            `${dirLabel}<br>${speedKmh} km/h · ${bearing}°${etaLine}`
-          );
-      });
+          const layer = lineVehicleLayers[v._colorIdx] || vehicleLayer;
+          L.marker([v.lat, v.lon], { icon: makeVehicleIconColored(v.bearing || 0, col) })
+            .addTo(layer)
+            .bindPopup(
+              `<b>Linje ${v._line || v.lineName || '?'}</b><br>` +
+              `${dirLabel}<br>${speedKmh} km/h · ${bearing}°${etaLine}`
+            );
+        });
+
+      } else {
+        // Single-line mode: original behavior
+        const r = await fetch(apiUrl('/api/vehicles'));
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const data = await r.json();
+        vehicleLayer.clearLayers();
+        vehicles = data.vehicles || [];
+
+        vehicles.forEach(v => {
+          const speedKmh = Math.round((v.speed || 0) * 3.6);
+          const bearing = Math.round(v.bearing || 0);
+          const dirLabel = v.direction >= 0 ? `Riktning ${v.direction} (GTFS)` : 'Riktning okänd';
+
+          let etaLine = '';
+          if (stopLat && stopLon && v.speed > 2) {
+            const distKm = haversineKm(v.lat, v.lon, stopLat, stopLon);
+            const etaMin = Math.round(distKm / speedKmh * 60);
+            if (etaMin >= 0 && etaMin < 60) etaLine = `<br>~${etaMin} min till hållplatsen`;
+          }
+
+          L.marker([v.lat, v.lon], { icon: makeVehicleIcon(v.bearing || 0, inferRouteType(v.lineName, v.routeType), v.lineName) })
+            .addTo(vehicleLayer)
+            .bindPopup(
+              `<b>Linje ${config.lineDesignation || v.lineName || '?'}</b><br>` +
+              `${dirLabel}<br>${speedKmh} km/h · ${bearing}°${etaLine}`
+            );
+        });
+      }
 
       // Auto-fit map to show stop + all tracked buses on first successful load
       if (!initialFitDone && vehicles.length > 0 && stopLat && stopLon && map) {
