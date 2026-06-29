@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Avgangstavla</title>
+  <script src="/favorites.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0f1117;
+      color: #e8eaf0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* -- Topbar ------------------------------------------------------------ */
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      flex-shrink: 0;
+    }
+
+    #stop-label {
+      flex: 1;
+      min-width: 0;
+    }
+    .stop-sub {
+      font-size: 0.7rem;
+      color: #6b6f88;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .stop-name {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px; height: 30px;
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #8b8fa8;
+      text-decoration: none;
+      font-size: 1rem;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .topbar-btn:hover { background: #353850; color: #e8eaf0; }
+
+    #refresh-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #4ade80; flex-shrink: 0;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    #refresh-dot.active {
+      opacity: 1;
+      animation: pulse 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes pulse {
+      from { opacity: 0.4; transform: scale(0.8); }
+      to   { opacity: 1;   transform: scale(1.25); }
+    }
+
+    /* -- Departure list ---------------------------------------------------- */
+    #dep-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .dep-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid #1e2130;
+      transition: background 0.1s;
+    }
+    .dep-row:hover { background: #13151f; }
+    .dep-row.cancelled { opacity: 0.45; }
+
+    /* Countdown */
+    .dep-countdown {
+      width: 58px;
+      flex-shrink: 0;
+      text-align: center;
+      line-height: 1;
+    }
+    .dep-mins {
+      font-size: 1.6rem;
+      font-weight: 800;
+      display: block;
+    }
+    .dep-unit {
+      font-size: 0.6rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #6b6f88;
+    }
+    .dep-countdown.red  .dep-mins { color: #f04a4a; }
+    .dep-countdown.red  .dep-unit { color: #f04a4a; opacity: 0.7; }
+    .dep-countdown.orange .dep-mins { color: #f5a623; }
+    .dep-countdown.orange .dep-unit { color: #f5a623; opacity: 0.7; }
+    .dep-countdown.green  .dep-mins { color: #4ade80; }
+    .dep-countdown.green  .dep-unit { color: #4ade80; opacity: 0.7; }
+
+    /* Line badge */
+    .dep-badge {
+      flex-shrink: 0;
+      font-size: 0.75rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 20px;
+      color: #fff;
+      min-width: 36px;
+      text-align: center;
+      letter-spacing: 0.02em;
+    }
+
+    /* Destination */
+    .dep-dest {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #e8eaf0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dep-cancelled-label {
+      font-size: 0.7rem;
+      color: #f04a4a;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    /* Scheduled time */
+    .dep-time {
+      flex-shrink: 0;
+      font-size: 0.78rem;
+      color: #6b6f88;
+      text-align: right;
+    }
+
+    /* Empty / error states */
+    .info-msg {
+      text-align: center;
+      color: #6b6f88;
+      font-size: 0.9rem;
+      padding: 48px 20px;
+      line-height: 1.6;
+    }
+
+    /* -- Statusbar --------------------------------------------------------- */
+    #statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 14px;
+      background: #1a1d27;
+      border-top: 1px solid #2a2d3a;
+      font-size: 0.72rem;
+      color: #45485e;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="stop-label">
+    <div class="stop-sub" id="line-label"></div>
+    <div class="stop-name" id="stop-name">Laddar...</div>
+  </div>
+  <div id="refresh-dot"></div>
+  <a href="/hub.html" class="topbar-btn" title="Tillbaka till hub" style="margin-right:4px">&#x229e;</a>
+  <a href="#" id="setup-link" class="topbar-btn" title="Installningar">&#x2699;</a>
+</div>
+
+<div id="dep-list">
+  <div class="info-msg">Hamtar avganger...</div>
+</div>
+
+<div id="statusbar">
+  <span>SL Transport API</span>
+  <span id="status-right"></span>
+</div>
+
+<script>
+  const _p       = new URLSearchParams(location.search);
+  const siteId   = _p.get('siteId') || '';
+  const lineParam = _p.get('line') || '';
+  const favId    = _p.get('favId') || '';
+
+  const dot = document.getElementById('refresh-dot');
+
+  // Wire setup link
+  (function() {
+    const base = '/departures-setup.html';
+    if (favId) {
+      document.getElementById('setup-link').href = `${base}?favId=${favId}`;
+    } else {
+      const sp = new URLSearchParams();
+      if (siteId)    sp.set('siteId', siteId);
+      if (lineParam) sp.set('line', lineParam);
+      document.getElementById('setup-link').href = base + (sp.toString() ? '?' + sp.toString() : '');
+    }
+  })();
+
+  if (!siteId) {
+    document.getElementById('dep-list').innerHTML =
+      '<div class="info-msg">Saknar <code>siteId</code> i URL:en.<br><br>Exempel: <code>?siteId=9192</code></div>';
+  }
+
+  // -- Stop name -----------------------------------------------------------
+  async function loadStopName() {
+    try {
+      // Try favorites first for instant render
+      if (favId) {
+        const fav = Favs.get(favId);
+        if (fav && fav.stopName) {
+          document.getElementById('stop-name').textContent = fav.stopName;
+        }
+      }
+      if (!siteId) return;
+      const r = await fetch(`/api/site?siteId=${encodeURIComponent(siteId)}`);
+      if (r.ok) {
+        const data = await r.json();
+        document.getElementById('stop-name').textContent = data.name || siteId;
+        document.title = (data.name || siteId) + ' - Avgangstavla';
+      }
+    } catch(e) {
+      document.getElementById('stop-name').textContent = siteId || 'Okand hallplats';
+    }
+  }
+
+  // Set line sub-label
+  if (lineParam) {
+    document.getElementById('line-label').textContent = 'Linje ' + lineParam;
+  } else {
+    document.getElementById('line-label').textContent = 'Avgangstavla';
+  }
+
+  // -- Colour helpers ------------------------------------------------------
+  function badgeColor(mode, line) {
+    const m = (mode || '').toUpperCase();
+    if (m === 'METRO' || m === 'SUBWAY' || m === 'TUNNELBANA') {
+      const n = parseInt(line, 10);
+      if (n === 10 || n === 11) return '#0052a5';
+      if (n === 13 || n === 14) return '#e3000b';
+      if (n === 17 || n === 18 || n === 19) return '#169949';
+      return '#e3000b';
+    }
+    if (m === 'TRAM' || m === 'SPARVAG' || m === 'LIGHT_RAIL') return '#4caf50';
+    if (m === 'RAIL' || m === 'TRAIN' || m === 'PENDELTAG') return '#9c27b0';
+    if (m === 'FERRY' || m === 'BAT') return '#00bcd4';
+    return '#1877c8'; // bus default
+  }
+
+  // -- Time helpers --------------------------------------------------------
+  function fmtTime(iso) {
+    if (!iso) return '';
+    return new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function minsUntil(iso) {
+    if (!iso) return null;
+    return Math.round((new Date(iso) - Date.now()) / 60000);
+  }
+
+  function countdownClass(mins) {
+    if (mins === null) return 'green';
+    if (mins <= 1) return 'red';
+    if (mins <= 3) return 'orange';
+    return 'green';
+  }
+
+  // -- Render departures ---------------------------------------------------
+  function renderDepartures(deps) {
+    const list = document.getElementById('dep-list');
+
+    if (!deps || deps.length === 0) {
+      list.innerHTML = '<div class="info-msg">Inga avganger just nu.</div>';
+      return;
+    }
+
+    list.innerHTML = deps.map(d => {
+      const t     = d.expectedTime || d.scheduledTime;
+      const mins  = minsUntil(t);
+      const cls   = countdownClass(mins);
+      const color = badgeColor(d.mode, d.line);
+
+      let countdownHtml;
+      if (mins === null) {
+        countdownHtml = `<span class="dep-mins">?</span>`;
+      } else if (mins <= 0) {
+        countdownHtml = `<span class="dep-mins">Nu</span>`;
+      } else {
+        countdownHtml = `<span class="dep-mins">${mins}</span><span class="dep-unit">min</span>`;
+      }
+
+      const cancelled = d.cancelled
+        ? `<span class="dep-cancelled-label">Installtt</span>`
+        : '';
+
+      const schedTime = d.scheduledTime ? fmtTime(d.scheduledTime) : '';
+
+      return `<div class="dep-row${d.cancelled ? ' cancelled' : ''}">
+        <div class="dep-countdown ${cls}">${countdownHtml}</div>
+        <div class="dep-badge" style="background:${color}">${esc(d.line)}</div>
+        <div class="dep-dest">
+          ${esc(d.destination)}
+          ${cancelled}
+        </div>
+        <div class="dep-time">${esc(schedTime)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function esc(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // -- Fetch & refresh loop ------------------------------------------------
+  let lastFetch = null;
+
+  async function loadDepartures() {
+    if (!siteId) return;
+    dot.classList.add('active');
+    try {
+      const params = new URLSearchParams({ siteId });
+      if (lineParam) params.set('line', lineParam);
+      const r = await fetch('/api/stop-departures?' + params.toString());
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const deps = await r.json();
+      renderDepartures(deps);
+      lastFetch = new Date();
+      document.getElementById('status-right').textContent = 'Uppdaterad ' + fmtTime(lastFetch.toISOString());
+    } catch(e) {
+      console.error('[departures]', e);
+      document.getElementById('dep-list').innerHTML =
+        `<div class="info-msg">Kunde inte hamta avganger.<br><small style="color:#45485e">${e.message}</small></div>`;
+      document.getElementById('status-right').textContent = 'Fel vid hamtning';
+    } finally {
+      dot.classList.remove('active');
+    }
+  }
+
+  // Boot
+  loadStopName();
+  if (siteId) {
+    loadDepartures();
+    setInterval(loadDepartures, 15000);
+  }
+</script>
+</body>
+</html>
