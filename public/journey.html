@@ -236,16 +236,30 @@
     document.getElementById('from-name').textContent = 'Konfigurera URL';
   }
 
-  // ── Colour by SL Journey Planner product class ─────────────────────────────
-  // class 0 = pendeltåg, 2 = tunnelbana, 4 = spårväg/lokalbanor, 5 = buss, 9 = båt
+  // ── Colours ────────────────────────────────────────────────────────────────
+  // SL Journey Planner product class: 0=pendeltåg, 2=tunnelbana, 4=spårväg, 5=buss, 9=båt
   function classColor(cls) {
     switch (cls) {
       case 0:  return '#9c27b0'; // pendeltåg — purple
-      case 2:  return '#e31e24'; // tunnelbana — red
+      case 2:  return '#e3000b'; // tunnelbana fallback — red
       case 4:  return '#4caf50'; // spårväg — green
       case 9:  return '#00bcd4'; // båt — cyan
       default: return '#1877c8'; // buss — blue
     }
+  }
+
+  // Stockholm T-bana line-specific colours (Blå/Röd/Grön linjen)
+  function metroLineColor(lineName) {
+    const n = parseInt(lineName, 10);
+    if (n === 10 || n === 11) return '#0052a5'; // Blå linjen
+    if (n === 13 || n === 14) return '#e3000b'; // Röd linjen
+    if (n === 17 || n === 18 || n === 19) return '#169949'; // Grön linjen
+    return '#e3000b';
+  }
+
+  function legColor(productClass, lineName) {
+    if (productClass === 2) return metroLineColor(lineName);
+    return classColor(productClass);
   }
 
   // ── Time helpers ────────────────────────────────────────────────────────────
@@ -307,9 +321,9 @@
 
       // Build leg chips
       const legsHtml = transitLegs.map((leg, i) => {
-        const cls   = leg.transportation.product?.class ?? 5;
-        const col   = classColor(cls);
         const label = leg.transportation.disassembledName;
+        const cls   = leg.transportation.product?.class ?? 5;
+        const col   = legColor(cls, label);
         const arrow = i > 0 ? '<span class="leg-arrow">→</span>' : '';
         return `${arrow}<span class="leg-chip" style="background:${col}">${label}</span>`;
       }).join('');

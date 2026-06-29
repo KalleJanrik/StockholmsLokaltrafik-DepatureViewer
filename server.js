@@ -4,6 +4,7 @@ const fetch = require('node-fetch');
 const cors = require('cors');
 const GtfsRealtimeBindings = require('gtfs-realtime-bindings');
 const path = require('path');
+const fs = require('fs');
 
 const app = express();
 app.use(cors());
@@ -68,10 +69,45 @@ async function getSites() {
 // ── GTFS static trip → line lookup ───────────────────────────────────────────
 // When available, gives exact matching (tripId → "188").
 // Falls back to OSM proximity when static key returns 403.
+// Disk cache avoids re-downloading on every server restart (Trafiklab rate limit: 60/30d).
 let tripToLine = new Map();
 let gtfsBuildTime = 0;
 let gtfsLoading = false;
-const GTFS_TTL = 24 * 60 * 60 * 1000;
+const GTFS_TTL      = 7 * 24 * 60 * 60 * 1000; // 7 days in-memory / on-disk
+const GTFS_CACHE_FILE = path.join(__dirname, '.gtfs-cache.json');
+
+function loadGtfsDiskCache() {
+  try {
+    const raw  = fs.readFileSync(GTFS_CACHE_FILE, 'utf8');
+    const data = JSON.parse(raw);
+    if (data.time && Date.now() - data.time < GTFS_TTL && Array.isArray(data.trips)) {
+      tripToLine    = new Map(data.trips);
+      gtfsBuildTime = data.time;
+      const routes = data.routes || {};
+      const routeKeys = Object.keys(routes);
+      if (routeKeys.length > 0) {
+        for (const [lineRef, entry] of Object.entries(routes)) routeCache.set(lineRef, entry);
+        console.log(`[GTFS static] Loaded ${tripToLine.size} trips + ${routeKeys.length} route shape(s) from disk cache ✓`);
+        return true;
+      }
+      // Old cache format — has trips but no route shapes. Re-download to build shapes.
+      console.log('[GTFS static] Cache has no route shapes — re-downloading to build them (one-time)…');
+      return false;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function saveGtfsDiskCache() {
+  try {
+    const routes = {};
+    for (const [lineRef, entry] of routeCache.entries()) routes[lineRef] = entry;
+    fs.writeFileSync(GTFS_CACHE_FILE, JSON.stringify({ time: gtfsBuildTime, trips: [...tripToLine.entries()], routes }));
+    console.log('[GTFS static] Disk cache saved ✓');
+  } catch (e) {
+    console.warn('[GTFS static] Could not save disk cache:', e.message);
+  }
+}
 
 function parseCsvLine(line) {
   const fields = [];
@@ -87,11 +123,17 @@ function parseCsvLine(line) {
 
 async function buildStaticLookup() {
   if (!TRAFIKLAB_STATIC_KEY) return;
-  if (Date.now() - gtfsBuildTime < GTFS_TTL && tripToLine.size > 0) return;
+  if (Date.now() - gtfsBuildTime < GTFS_TTL && tripToLine.size > 0 && routeCache.size > 0) return;
   if (gtfsLoading) return;
+  // Check disk cache before hitting the network (saves Trafiklab quota).
+  // Returns false if cache is old-format (no route shapes) — fall through to re-download.
+  if (loadGtfsDiskCache()) return;
   gtfsLoading = true;
+  // Reset in case partial data was loaded from old-format cache
+  tripToLine    = new Map();
+  gtfsBuildTime = 0;
 
-  console.log('[GTFS static] Downloading SL zip (once per 24h)…');
+  console.log('[GTFS static] Downloading SL zip (cached for 7 days)…');
   try {
     const unzipper = require('unzipper');
     const r = await fetch(`https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=${TRAFIKLAB_STATIC_KEY}`);
@@ -143,6 +185,69 @@ async function buildStaticLookup() {
     tripToLine = lookup;
     gtfsBuildTime = Date.now();
     console.log(`[GTFS static] ${tripToLine.size} trips indexed ✓ — using exact line matching`);
+    saveGtfsDiskCache();
+
+    // ── Build route shapes from shapes.txt ───────────────────────────────────
+    // Collect one shape_id per line name from trips.txt (prefer direction_id 0)
+    const shIdxInTrips = th.indexOf('shape_id');
+    if (shIdxInTrips >= 0) {
+      const lineShapeIds = new Map(); // lineName → shape_id
+      for (const row of tripLines.slice(1)) {
+        if (!row.trim()) continue;
+        const c = parseCsvLine(row);
+        const routeInfo = routeMap.get(c[tRIdI]);
+        if (!routeInfo || !c[shIdxInTrips]) continue;
+        const lineName = routeInfo.name;
+        if (!lineShapeIds.has(lineName)) {
+          lineShapeIds.set(lineName, c[shIdxInTrips]);
+        } else if (tDirI >= 0 && c[tDirI] === '0') {
+          // Prefer direction 0 (outbound) so we always get a consistent shape
+          lineShapeIds.set(lineName, c[shIdxInTrips]);
+        }
+      }
+
+      // Invert to shape_id → lineName for fast lookup while scanning shapes.txt
+      const neededShapes = new Map();
+      for (const [lineName, shapeId] of lineShapeIds.entries()) neededShapes.set(shapeId, lineName);
+
+      try {
+        const shapeLines = (await readFile('shapes.txt')).split(/\r?\n/);
+        const sh = parseCsvLine(shapeLines[0]);
+        const sIdI  = sh.indexOf('shape_id');
+        const sLatI = sh.indexOf('shape_pt_lat');
+        const sLonI = sh.indexOf('shape_pt_lon');
+        const sSeqI = sh.indexOf('shape_pt_sequence');
+
+        // Collect points only for the shape_ids we care about
+        const collector = new Map(); // shape_id → [{seq,lat,lon}]
+        for (const row of shapeLines.slice(1)) {
+          if (!row.trim()) continue;
+          const c = parseCsvLine(row);
+          const sid = c[sIdI];
+          if (!sid || !neededShapes.has(sid)) continue;
+          if (!collector.has(sid)) collector.set(sid, []);
+          collector.get(sid).push({ seq: parseInt(c[sSeqI], 10), lat: parseFloat(c[sLatI]), lon: parseFloat(c[sLonI]) });
+        }
+
+        let built = 0;
+        for (const [shapeId, pts] of collector.entries()) {
+          const lineName = neededShapes.get(shapeId);
+          if (!lineName) continue;
+          pts.sort((a, b) => a.seq - b.seq);
+          const points = pts.map(p => [p.lat, p.lon]);
+          const segments = [];
+          for (let i = 0; i < points.length - 1; i++) segments.push([points[i], points[i + 1]]);
+          routeCache.set(lineName, { segments, points, fetchTime: Date.now() });
+          built++;
+        }
+        if (built > 0) {
+          console.log(`[GTFS static] Built ${built} route shape(s) from shapes.txt ✓`);
+          saveRouteDiskCache();
+        }
+      } catch (e) {
+        console.warn('[GTFS static] Could not parse shapes.txt:', e.message);
+      }
+    }
   } catch (err) {
     console.warn(`[GTFS static] Failed: ${err.message} — OSM proximity filter remains active`);
   } finally {
@@ -155,59 +260,36 @@ async function buildStaticLookup() {
 // Also used to proximity-filter GTFS-RT vehicles when static GTFS is not loaded.
 
 const routeCache = new Map(); // lineRef → { segments, points, fetchTime }
-const ROUTE_TTL = 24 * 60 * 60 * 1000;
+const ROUTE_TTL       = 30 * 24 * 60 * 60 * 1000; // 30 days — routes rarely change
+const ROUTE_CACHE_FILE = path.join(__dirname, '.route-cache.json');
 
-async function fetchRouteShape(lineRef) {
-  if (!lineRef) return;
-  const cached = routeCache.get(lineRef);
-  if (cached && Date.now() - cached.fetchTime < ROUTE_TTL) return;
-
-  console.log(`[OSM] Fetching route shape for line ${lineRef}…`);
-  const query = `
-[out:json][timeout:30];
-(
-  relation["type"="route"]["route"="bus"]["ref"="${lineRef}"]["network"~"SL|Storstockholms Lokaltrafik",i];
-  relation["type"="route"]["route"="bus"]["ref"="${lineRef}"]["operator"~"SL|Storstockholms",i];
-);
-out geom;
-  `.trim();
-
+function loadRouteDiskCache() {
   try {
-    const r = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `data=${encodeURIComponent(query)}`,
-    });
-    if (!r.ok) throw new Error(`Overpass HTTP ${r.status}`);
-    const data = await r.json();
-
-    const segments = [];
-    const flat = [];
-    const seen = new Set();
-
-    for (const el of data.elements) {
-      if (el.type !== 'relation' || !el.members) continue;
-      for (const m of el.members) {
-        if (m.type !== 'way' || !m.geometry) continue;
-        const seg = m.geometry.map(n => [n.lat, n.lon]);
-        segments.push(seg);
-        for (const pt of seg) {
-          const key = `${pt[0].toFixed(5)},${pt[1].toFixed(5)}`;
-          if (!seen.has(key)) { seen.add(key); flat.push(pt); }
-        }
+    const raw  = fs.readFileSync(ROUTE_CACHE_FILE, 'utf8');
+    const data = JSON.parse(raw);
+    let loaded = 0;
+    for (const [lineRef, entry] of Object.entries(data)) {
+      if (entry.fetchTime && Date.now() - entry.fetchTime < ROUTE_TTL && entry.segments) {
+        routeCache.set(lineRef, entry);
+        loaded++;
       }
     }
+    if (loaded > 0) console.log(`[OSM] Loaded ${loaded} route shape(s) from disk cache ✓`);
+  } catch (_) {}
+}
 
-    if (flat.length === 0) {
-      console.warn(`[OSM] No geometry found for line ${lineRef} — vehicles will not be geo-filtered`);
-    } else {
-      routeCache.set(lineRef, { segments, points: flat, fetchTime: Date.now() });
-      console.log(`[OSM] Line ${lineRef}: ${segments.length} segments, ${flat.length} unique points ✓`);
-    }
-  } catch (err) {
-    console.warn(`[OSM] Route fetch failed: ${err.message}`);
+function saveRouteDiskCache() {
+  try {
+    const obj = {};
+    for (const [lineRef, entry] of routeCache.entries()) obj[lineRef] = entry;
+    fs.writeFileSync(ROUTE_CACHE_FILE, JSON.stringify(obj));
+  } catch (e) {
+    console.warn('[OSM] Could not save route cache:', e.message);
   }
 }
+
+// Route shapes are built from GTFS shapes.txt during buildStaticLookup().
+// No external API calls needed — routeCache is populated at startup.
 
 // ── Point-to-route proximity ──────────────────────────────────────────────────
 function ptToSegDist(lat, lon, lat1, lon1, lat2, lon2) {
@@ -378,12 +460,9 @@ app.get('/api/departures', async (req, res) => {
 // ── /api/route ────────────────────────────────────────────────────────────────
 // Returns the route polyline for the requested line.
 // Fetches from OSM on demand and caches per line for 24 h.
-app.get('/api/route', async (req, res) => {
+app.get('/api/route', (req, res) => {
   const { line } = getParams(req);
   if (!line) return res.json({ segments: [], pointCount: 0 });
-  if (!routeCache.has(line)) {
-    await fetchRouteShape(line); // fetch & cache if not yet loaded
-  }
   const cached = routeCache.get(line);
   res.json({ segments: cached?.segments ?? [], pointCount: cached?.points?.length ?? 0 });
 });
@@ -527,10 +606,9 @@ app.listen(PORT, () => {
   console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);
   console.log(`  GTFS-RT : ${TRAFIKLAB_REALTIME_KEY ? 'enabled ✓' : 'disabled — add TRAFIKLAB_REALTIME_KEY to .env'}`);
 
-  if (LINE_DESIGNATION) {
-    fetchRouteShape(LINE_DESIGNATION)
-      .catch(e => console.warn('[OSM] Error:', e.message));
-  }
+  // Load route shape disk cache before GTFS (in case GTFS cache is fresh and skips re-parse)
+  loadRouteDiskCache();
+
   if (TRAFIKLAB_STATIC_KEY) {
     buildStaticLookup()
       .catch(e => console.warn('[GTFS static] Error:', e.message));

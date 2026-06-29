@@ -588,28 +588,37 @@
   function modeColor(routeType) {
     switch (routeType) {
       case 0:  return '#4caf50'; // tram — green
-      case 1:  return '#e31e24'; // metro — red
+      case 1:  return '#e3000b'; // metro fallback — red
       case 2:  return '#9c27b0'; // commuter rail — purple
       case 4:  return '#00bcd4'; // ferry — cyan
       default: return '#1877c8'; // bus (3, 11, …) — blue
     }
   }
 
+  // Stockholm T-bana line-specific colours
+  function metroLineColor(lineName) {
+    const n = parseInt(lineName, 10);
+    if (n === 10 || n === 11) return '#0052a5'; // Blue line (Blå linjen)
+    if (n === 13 || n === 14) return '#e3000b'; // Red line  (Röd linjen)
+    if (n === 17 || n === 18 || n === 19) return '#169949'; // Green line (Grön linjen)
+    return '#e3000b'; // unknown metro — default red
+  }
+
+  // Combined colour: metro uses line-specific colour, everything else uses mode colour
+  function vehicleColor(routeType, lineName) {
+    if (routeType === 1) return metroLineColor(lineName);
+    return modeColor(routeType);
+  }
+
   // Infer GTFS route_type from Stockholm line number when GTFS static hasn't
   // supplied a routeType yet (returns undefined / 3 as fallback from server).
-  // Used only when v.routeType is missing or still 3 and we can do better.
   function inferRouteType(lineName, serverRouteType) {
-    // If the server gave us a real non-bus type, trust it
     if (serverRouteType !== undefined && serverRouteType !== 3) return serverRouteType;
     const n = parseInt(lineName, 10);
     if (isNaN(n)) return serverRouteType ?? 3;
-    // Stockholm T-bana (metro): 10–19
     if (n >= 10 && n <= 19) return 1;
-    // Stockholm tram lines: 7, 12, 21, 22, 25, 29, 30, 31, 34
     if ([7, 12, 21, 22, 25, 29, 30, 31, 34].includes(n)) return 0;
-    // Pendeltåg (commuter rail): 35–44
     if (n >= 35 && n <= 44) return 2;
-    // Lidingöbanan / Roslagsbanan: 27, 28
     if (n === 27 || n === 28) return 2;
     return serverRouteType ?? 3;
   }
@@ -619,7 +628,7 @@
   // the anchor stays fixed — no CSS rotation needed.
 
   function makeVehicleIcon(bearing, routeType, lineName) {
-    const col = modeColor(routeType);
+    const col = vehicleColor(routeType, lineName);
     const w = 20, h = 26;
     const cx = w / 2, cy = h / 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"
@@ -637,8 +646,8 @@
     });
   }
 
-  function makeVehicleIconSmall(bearing, routeType) {
-    const col = modeColor(routeType);
+  function makeVehicleIconSmall(bearing, routeType, lineName) {
+    const col = vehicleColor(routeType, lineName);
     const w = 14, h = 18;
     const cx = w / 2, cy = h / 2;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"
@@ -720,7 +729,7 @@
         // Skip the tracked line — it already has its own orange layer
         if (config.lineDesignation && v.lineName === config.lineDesignation) return;
         const label = v.lineName ? `Linje ${v.lineName}` : 'Okänd linje';
-        L.marker([v.lat, v.lon], { icon: makeVehicleIconSmall(v.bearing || 0, inferRouteType(v.lineName, v.routeType)) })
+        L.marker([v.lat, v.lon], { icon: makeVehicleIconSmall(v.bearing || 0, inferRouteType(v.lineName, v.routeType), v.lineName) })
           .addTo(allVehicleLayer)
           .bindPopup(`<b>${label}</b><br>${Math.round((v.speed || 0) * 3.6)} km/h · ${Math.round(v.bearing || 0)}°`);
       });
