@@ -146,7 +146,7 @@
       border-radius: 8px;
       color: #e8eaf0;
       font-size: 1rem;
-      padding: 10px 14px 10px 36px;
+      padding: 10px 44px 10px 36px;
       outline: none;
       transition: border-color 0.15s;
     }
@@ -439,6 +439,24 @@
       overflow-x: auto;
       margin-bottom: 6px;
     }
+
+    /* ── Geolocation button ── */
+    .geo-btn {
+      position: absolute;
+      right: 8px; top: 50%;
+      transform: translateY(-50%);
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #8b8fa8;
+      cursor: pointer;
+      font-size: 0.9rem;
+      height: 28px;
+      padding: 0 8px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .geo-btn:hover { background: #353850; color: #e8eaf0; }
+    .geo-btn:disabled { opacity: 0.4; cursor: default; }
   </style>
 </head>
 <body>
@@ -463,6 +481,7 @@
     <div class="search-wrap">
       <span class="search-icon">🔍</span>
       <input id="stop-search" type="text" placeholder="T.ex. Telefonplan, Slussen, Fridhemsplan…" autocomplete="off" />
+      <button class="geo-btn" id="geo-btn" onclick="findNearby()" title="Hitta närmaste hållplats">📍</button>
     </div>
     <div id="search-results"></div>
     <div id="selected-stop" style="display:none">
@@ -939,7 +958,47 @@
     } catch (_) {}
   }
 
+  // ── Geolocation ───────────────────────────────────────────────────────────
+  async function findNearby() {
+    const btn = document.getElementById('geo-btn');
+    if (!btn) return;
+    btn.disabled = true; btn.textContent = '…';
+    try {
+      const pos = await new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 }));
+      const r = await fetch(`/api/nearby?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);
+      const data = await r.json();
+      // Find the results container — use the actual ID from this file
+      const resultsEl = document.getElementById('search-results') || document.querySelector('.search-results');
+      if (!resultsEl) return;
+      if (!data.length) {
+        resultsEl.innerHTML = '<div class="result-item muted" style="padding:10px 14px">Inga hållplatser hittades</div>';
+      } else {
+        resultsEl.innerHTML = data.map(s => {
+          const safe = s.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+          const dist = s.distance ? ` · ${s.distance} m` : '';
+          return `<div class="result-item" data-id="${s.id}" data-name="${safe}">
+            <span>${s.name}<span class="site-id">${dist}</span></span>
+            <span class="site-id">#${s.id}</span>
+          </div>`;
+        }).join('');
+      }
+      resultsEl.style.display = 'block';
+    } catch (e) {
+      const msg = (e.code === 1) ? 'Platsåtkomst nekad' : 'Kunde inte hämta plats';
+      const errEl = document.createElement('div');
+      errEl.style.cssText = 'font-size:0.8rem;color:#f5a623;margin-top:4px;';
+      errEl.textContent = msg;
+      const geoBtn = document.getElementById('geo-btn');
+      if (geoBtn && geoBtn.parentNode) geoBtn.parentNode.appendChild(errEl);
+      setTimeout(() => errEl.remove?.(), 3000);
+    } finally {
+      btn.disabled = false; btn.textContent = '📍';
+    }
+  }
+
   prefillFromParams();
 </script>
 </body>
 </html>
+                                                                                                                                                              

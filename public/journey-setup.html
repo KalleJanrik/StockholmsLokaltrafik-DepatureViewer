@@ -123,7 +123,7 @@
       border-radius: 8px;
       color: #e8eaf0;
       font-size: 1rem;
-      padding: 10px 14px 10px 36px;
+      padding: 10px 44px 10px 36px;
       outline: none;
       transition: border-color 0.15s;
       font-family: inherit;
@@ -293,6 +293,24 @@
     #swap-btn:hover { background: #353850; color: #e8eaf0; }
 
     .muted { color: #6b6f88; font-size: 0.85rem; }
+
+    /* ── Geolocation button ── */
+    .geo-btn {
+      position: absolute;
+      right: 8px; top: 50%;
+      transform: translateY(-50%);
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      border-radius: 6px;
+      color: #8b8fa8;
+      cursor: pointer;
+      font-size: 0.9rem;
+      height: 28px;
+      padding: 0 8px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .geo-btn:hover { background: #353850; color: #e8eaf0; }
+    .geo-btn:disabled { opacity: 0.4; cursor: default; }
   </style>
 </head>
 <body>
@@ -318,6 +336,7 @@
       <span class="search-icon">🔍</span>
       <input class="stop-search" id="from-search" type="text"
         placeholder="T.ex. Telefonplan, Slussen…" autocomplete="off" />
+      <button class="geo-btn" onclick="findNearby('from-search', 'from-results')" title="Hitta närmaste hållplats">📍</button>
     </div>
     <div class="search-results" id="from-results"></div>
     <div class="selected-stop" id="from-selected">
@@ -343,6 +362,7 @@
       <span class="search-icon">🔍</span>
       <input class="stop-search" id="to-search" type="text"
         placeholder="T.ex. T-Centralen, Odenplan…" autocomplete="off" />
+      <button class="geo-btn" onclick="findNearby('to-search', 'to-results')" title="Hitta närmaste hållplats">📍</button>
     </div>
     <div class="search-results" id="to-results"></div>
     <div class="selected-stop" id="to-selected">
@@ -600,6 +620,42 @@
   wireSearch('to-search',   'to-results',   (id, name) => selectStop('to',   id, name));
 
   // ── Pre-fill from favId or URL params ─────────────────────────────────────
+  // ── Geolocation ───────────────────────────────────────────────────────────
+  async function findNearby(inputId, resultsId) {
+    const btns = document.querySelectorAll('.geo-btn');
+    btns.forEach(b => { b.disabled = true; b.textContent = '…'; });
+    try {
+      const pos = await new Promise((res, rej) =>
+        navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000 }));
+      const r = await fetch(`/api/nearby?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}`);
+      const data = await r.json();
+      const resultsEl = document.getElementById(resultsId);
+      if (!resultsEl) return;
+      if (!data.length) {
+        resultsEl.innerHTML = '<div class="result-item muted" style="padding:10px 14px">Inga hållplatser hittades</div>';
+      } else {
+        resultsEl.innerHTML = data.map(s => {
+          const safe = s.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+          const dist = s.distance ? ` · ${s.distance} m` : '';
+          return `<div class="result-item" data-id="${s.id}" data-name="${safe}">
+            <span>${s.name}<span class="site-id">${dist}</span></span>
+            <span class="site-id">#${s.id}</span>
+          </div>`;
+        }).join('');
+      }
+      resultsEl.style.display = 'block';
+    } catch (e) {
+      const msg = (e.code === 1) ? 'Platsåtkomst nekad' : 'Kunde inte hämta plats';
+      const errEl = document.createElement('div');
+      errEl.style.cssText = 'font-size:0.8rem;color:#f5a623;margin-top:4px;';
+      errEl.textContent = msg;
+      document.querySelector('.search-wrap').appendChild(errEl);
+      setTimeout(() => errEl.remove?.(), 3000);
+    } finally {
+      btns.forEach(b => { b.disabled = false; b.textContent = '📍'; });
+    }
+  }
+
   async function prefill() {
     let fromId = _up.get('fromSiteId') || _up.get('siteId');
     let toId   = _up.get('toSiteId');
@@ -623,13 +679,4 @@
     }
 
     try {
-      const [from, to] = await Promise.all([resolveSite(fromId), toId ? resolveSite(toId) : null]);
-      if (from) selectStop('from', from.id, from.name);
-      if (to)   selectStop('to',   to.id,   to.name);
-    } catch (_) {}
-  }
-
-  prefill();
-</script>
-</body>
-</html>
+      const [from, to] = await Promise.all([resolveSite(fromId), toId ? resolveSite(toId) : 
