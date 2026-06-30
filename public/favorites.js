@@ -1,12 +1,12 @@
 /**
- * SL Viewer — shared favorites library
+ * SL Viewer -- shared favorites library
  * All pages include this via <script src="/favorites.js">
  */
 
 const SL_FAV_KEY = 'sl-favorites';
 
 window.Favs = {
-  /* ── CRUD ─────────────────────────────────────────────────────────────── */
+  /* -- CRUD --------------------------------------------------------------- */
   getAll() {
     try { return JSON.parse(localStorage.getItem(SL_FAV_KEY) || '[]'); }
     catch(_) { return []; }
@@ -44,7 +44,7 @@ window.Favs = {
     this._save(this.getAll().filter(f => f.id !== id));
   },
 
-  /* ── URL builders ─────────────────────────────────────────────────────── */
+  /* -- URL builders ------------------------------------------------------- */
   viewUrl(fav) {
     if (fav.type === 'map') {
       const p = new URLSearchParams({ siteId: fav.siteId });
@@ -73,11 +73,11 @@ window.Favs = {
     return '/hub.html';
   },
 
-  /* ── Default name generators ──────────────────────────────────────────── */
+  /* -- Default name generators -------------------------------------------- */
   defaultName(fav) {
     if (fav.type === 'map') {
       const lineDisplay = Array.isArray(fav.lines) ? fav.lines.join(', ') : fav.line;
-      return fav.stopName ? (lineDisplay ? fav.stopName + ' · ' + lineDisplay : fav.stopName) : 'Avgångstavla';
+      return fav.stopName ? (lineDisplay ? `${fav.stopName} · ${lineDisplay}` : fav.stopName) : 'Avgångstavla';
     }
     if (fav.type === 'journey') {
       return (fav.fromName && fav.toName) ? fav.fromName + ' → ' + fav.toName : 'Resa';
