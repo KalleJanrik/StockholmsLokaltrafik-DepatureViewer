@@ -619,6 +619,59 @@ app.get('/api/journey', async (req, res) => {
   }
 });
 
+// ── /api/stop-departures ──────────────────────────────────────────────────────
+// Returns next departures from a stop. No API key needed.
+// Query params: siteId, line (optional filter)
+app.get('/api/stop-departures', async (req, res) => {
+  try {
+    const siteId = req.query.siteId || SITE_ID;
+    const lineFilter = (req.query.line || '').trim().toUpperCase();
+
+    const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/departures`;
+    console.log(`[departures] GET ${url}`);
+    const r = await fetch(url);
+    if (!r.ok) {
+      const txt = await r.text().catch(() => '');
+      console.error(`[departures] HTTP ${r.status}: ${txt.slice(0, 200)}`);
+      return res.status(r.status).json({ error: `SL API HTTP ${r.status}` });
+    }
+
+    const raw = await r.json();
+    const all = Array.isArray(raw) ? raw
+      : (raw.departures ?? raw.data ?? raw.ResponseData ?? []);
+
+    const departures = all
+      .filter(d => {
+        if (!lineFilter) return true;
+        const line = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
+        return line === lineFilter;
+      })
+      .map(d => {
+        const line = d.line || {};
+        return {
+          line:          line.designation || d.LineNumber || '',
+          destination:   line.towards || d.Destination || d.destination || '',
+          scheduledTime: d.scheduled || d.scheduled_departure || d.ExpectedDateTime || null,
+          expectedTime:  d.expected  || d.expected_departure  || d.ExpectedDateTime || null,
+          mode:          line.transport_mode || d.TransportMode || 'BUS',
+          cancelled:     !!(d.cancelled || d.isCancelled || false),
+          journeyNumber: d.journey?.id || d.JourneyNumber || null,
+        };
+      })
+      .sort((a, b) => {
+        const ta = new Date(a.expectedTime || a.scheduledTime || 0);
+        const tb = new Date(b.expectedTime || b.scheduledTime || 0);
+        return ta - tb;
+      });
+
+    res.json(departures);
+  } catch (e) {
+    console.error('[/api/stop-departures]', e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+
 // ── Boot ──────────────────────────────────────────────────────────────────────
 app.listen(PORT, () => {
   console.log(`SL Bus Tracker → http://localhost:${PORT}`);
