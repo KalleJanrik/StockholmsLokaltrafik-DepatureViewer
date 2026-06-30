@@ -40,10 +40,23 @@ function getParams(req) {
   // directionId:   GTFS direction_id (0 or 1). Advanced use only, comes from .env DIRECTION_ID.
   const directionCode = (req.query.directionCode !== undefined && req.query.directionCode !== '')
     ? parseInt(req.query.directionCode, 10) : DIRECTION_CODE;
+
+  // line may be "188" (single), "188,194" (multi, same dir), or "188:1,194:2" (per-line dirs).
+  // Parse into lineSpecs: [{ desig, dir }] where dir=null means both directions.
+  const rawLine = req.query.line || LINE_DESIGNATION;
+  const lineSpecs = rawLine
+    ? rawLine.split(',').map(s => {
+        const [desig, dir] = s.trim().split(':');
+        return { desig: desig.trim(), dir: dir ? parseInt(dir, 10) : null };
+      })
+    : [];
+  const lineDesigs = lineSpecs.map(s => s.desig).join(','); // plain "188,194" for backward compat
+
   return {
     siteId:        req.query.siteId || SITE_ID,
-    line:          req.query.line   || LINE_DESIGNATION,
-    directionCode,       // SL API: 1 or 2 — used for departure filtering
+    line:          lineDesigs || rawLine,
+    lineSpecs,           // [{ desig, dir }] — per-line direction control
+    directionCode,       // SL API: 1 or 2 — used as fallback for departure filtering
     directionId: DIRECTION_ID, // GTFS: 0 or 1 — used for vehicle filtering (env only)
   };
 }
@@ -429,20 +442,28 @@ app.get('/api/site', async (req, res) => {
 
 // ── /api/departures ───────────────────────────────────────────────────────────
 app.get('/api/departures', async (req, res) => {
-  const { siteId, line, directionCode } = getParams(req);
+  const { siteId, line, lineSpecs, directionCode } = getParams(req);
   try {
     const r = await fetch(`${SL_BASE}/sites/${siteId}/departures`, { timeout: 10_000 });
     if (!r.ok) throw new Error(`SL departures HTTP ${r.status}`);
     const data = await r.json();
     let deps = data.departures || [];
 
-    if (line) deps = deps.filter(d => d.line?.designation === line);
-
-    // directionCode is the SL Transport API direction_code (1 or 2) — used directly, no conversion.
-    // Fall back to unfiltered if filtering produces nothing (stop only serves one direction, etc.)
-    if (directionCode != null) {
-      const byDir = deps.filter(d => d.direction_code == null || d.direction_code == directionCode);
-      if (byDir.length > 0) deps = byDir;
+    if (lineSpecs.length > 0) {
+      deps = deps.filter(d => {
+        const spec = lineSpecs.find(s => s.desig === d.line?.designation);
+        if (!spec) return false;
+        // spec.dir null = both directions; otherwise filter by that direction code
+        if (spec.dir == null) return true;
+        return d.direction_code == null || d.direction_code == spec.dir;
+      });
+    } else if (line) {
+      // Fallback: plain line string, apply global directionCode
+      deps = deps.filter(d => d.line?.designation === line);
+      if (directionCode != null) {
+        const byDir = deps.filter(d => d.direction_code == null || d.direction_code == directionCode);
+        if (byDir.length > 0) deps = byDir;
+      }
     }
 
     const now = new Date();

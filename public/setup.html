@@ -769,7 +769,7 @@
   function updateConfirmBtn() {
     const btn = document.getElementById('confirm-lines-btn');
     if (selectedLines.length >= 1) {
-      btn.style.display = '';
+      btn.style.display = 'block';
       btn.textContent = selectedLines.length === 1
         ? `Välj linje ${selectedLines[0]} →`
         : `Visa karta med ${selectedLines.length} linjer →`;
@@ -830,15 +830,106 @@
       // Single line: go through the existing direction-picking flow
       selectLine(selectedLines[0]);
     } else {
-      // Multiple lines: skip direction step, go straight to output
+      // Multiple lines: synthesise a combined line object, then show direction step
       selectedLine = { designation: selectedLines.join(','), mode: 'BUS', directions: [] };
       selectedDirCode = null;
       markDone('line', selectedLines.join(', '));
-      document.getElementById('card-dir').style.display = 'none';
-      renderOutput();
-      document.getElementById('output-card').style.display = 'block';
-      setTimeout(() => document.getElementById('output-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      renderDirectionsMulti();
+      document.getElementById('card-dir').style.display = '';
+      document.getElementById('output-card').style.display = 'none';
+      setTimeout(() => document.getElementById('card-dir').scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
     }
+  }
+
+  // Per-line direction state for multi-select: { "188": null|1|2 }  (null = both)
+  let lineDirections = {};
+
+  // Build per-line direction rows for multi-select
+  function renderDirectionsMulti() {
+    const wrap = document.getElementById('directions-wrap');
+    wrap.innerHTML = selectedLines.map(desig => {
+      const lineObj = stopLines.find(l => l.designation === desig);
+      const dirs    = lineObj?.directions || [];
+      const dirBtns = dirs.map(d =>
+        `<button class="dir-btn" style="flex:1;padding:10px 12px;font-size:0.88rem"
+          data-line="${desig}" data-dir-code="${d.directionCode}">
+          <span class="dir-arrow" style="font-size:0.9rem">→</span>
+          <span>${d.destination || '(okänd)'}</span>
+        </button>`
+      ).join('');
+      return `
+        <div style="margin-bottom:10px">
+          <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.08em;color:#6b6f88;margin-bottom:6px">
+            Linje ${desig}
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${dirBtns}
+            <button class="dir-btn dir-btn-both" style="flex:1;padding:10px 12px;font-size:0.88rem"
+              data-line="${desig}" data-dir-code="both">
+              <span class="dir-arrow" style="font-size:0.9rem">↔</span>
+              <span>Båda</span>
+            </button>
+          </div>
+        </div>`;
+    }).join('') +
+    `<button id="confirm-dir-btn" onclick="confirmMultiDirections()"
+      style="display:none;width:100%;padding:12px;background:#1877c8;border:none;border-radius:8px;
+             color:#fff;font-size:1rem;font-weight:700;cursor:pointer;font-family:inherit;margin-top:4px;
+             transition:background .15s">
+      Visa karta →
+    </button>`;
+
+    // Init all lines to "both"
+    lineDirections = Object.fromEntries(selectedLines.map(d => [d, null]));
+    updateMultiDirState();
+  }
+
+  function updateMultiDirState() {
+    // Highlight selected direction button per line
+    document.querySelectorAll('#directions-wrap .dir-btn[data-line]').forEach(btn => {
+      const chosen = lineDirections[btn.dataset.line];
+      const btnCode = btn.dataset.dirCode === 'both' ? null : Number(btn.dataset.dirCode);
+      btn.classList.toggle('selected', chosen === btnCode);
+    });
+    // Show confirm button once every line has a choice (they start with null = both, so always ready)
+    const confirmBtn = document.getElementById('confirm-dir-btn');
+    if (confirmBtn) confirmBtn.style.display = 'block';
+  }
+
+  // Clicking a per-line direction button
+  document.getElementById('directions-wrap').addEventListener('click', e => {
+    const btn = e.target.closest('.dir-btn[data-line]');
+    if (!btn) return;
+    const desig = btn.dataset.line;
+    const raw   = btn.dataset.dirCode;
+    lineDirections[desig] = raw === 'both' ? null : Number(raw);
+    updateMultiDirState();
+  });
+
+  function confirmMultiDirections() {
+    // Build summary + URL-encoded line param "188:1,194:2" (omit dir for "both")
+    const parts = selectedLines.map(d => {
+      const dir = lineDirections[d];
+      return dir != null ? `${d}:${dir}` : d;
+    });
+    const lineParam = parts.join(',');
+
+    const sumParts = selectedLines.map(d => {
+      const dir = lineDirections[d];
+      if (dir == null) return d;
+      const lineObj = stopLines.find(l => l.designation === d);
+      const dest = lineObj?.directions?.find(x => x.directionCode === dir)?.destination;
+      return dest ? `${d}→${dest}` : `${d}:${dir}`;
+    });
+
+    // Store encoded line (with per-line dirs) in selectedLine for renderOutput
+    selectedLine = { designation: lineParam, mode: 'BUS', directions: [] };
+    const sumText = sumParts.join(', ');
+    markDone('dir', sumText);
+
+    renderOutput();
+    document.getElementById('output-card').style.display = 'block';
+    setTimeout(() => document.getElementById('output-card').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   }
 
   function toggleManualLine() {
@@ -903,10 +994,11 @@
 
   document.getElementById('directions-wrap').addEventListener('click', e => {
     const btn = e.target.closest('.dir-btn[data-dir-code]');
-    if (btn) {
-      const raw = btn.dataset.dirCode;
-      selectDirection(raw === 'both' ? null : Number(raw));
-    }
+    if (!btn) return;
+    // Per-line buttons have data-line; single-line buttons do not
+    if (btn.dataset.line) return; // handled by the multi-line listener below
+    const raw = btn.dataset.dirCode;
+    selectDirection(raw === 'both' ? null : Number(raw));
   });
 
   function selectDirection(dirCode) {
@@ -933,13 +1025,13 @@
   // ── Output ────────────────────────────────────────────────────────────────
   function renderOutput() {
     const { id: siteId, name: stopName } = selectedStop;
-    // Multi-line: use joined list; single-line: use designation
-    const lineStr = selectedLines.length > 1
-      ? selectedLines.join(',')
-      : (selectedLine?.designation || '');
-    const lineDisplay = selectedLines.length > 1
-      ? selectedLines.join(', ')
-      : lineStr;
+    // selectedLine.designation holds the final encoded string:
+    //   single   → "188"
+    //   multi    → "188:1,194:2"  (per-line dirs via confirmMultiDirections)
+    //   multi/global dir → "188,194" (single dir picked in selectDirection)
+    const lineStr = selectedLine?.designation || '';
+    // Display form strips direction codes
+    const lineDisplay = lineStr.split(',').map(s => s.split(':')[0]).join(', ');
     const dirLine = selectedDirCode !== null ? `\nDIRECTION_CODE=${selectedDirCode}` : '';
 
     document.getElementById('env-block').textContent =
@@ -993,9 +1085,12 @@
 
     const siteId   = selectedStop.id;
     const stopName = selectedStop.name;
-    // Multi-line: store as array; single-line: store as string (backward compat)
-    const lineStr  = selectedLines.length > 1 ? selectedLines.join(',') : (selectedLine?.designation || null);
-    const lineDisplay = selectedLines.length > 1 ? selectedLines.join(', ') : lineStr;
+    // lineStr carries the final encoded string from selectedLine.designation:
+    // single: "188", multi+global: "188,194", multi+per-line: "188:1,194:2"
+    const lineStr     = selectedLine?.designation || null;
+    const lineDisplay = lineStr
+      ? lineStr.split(',').map(s => s.split(':')[0]).join(', ')
+      : '';
     const dirs     = selectedLine?.directions || [];
     const dirLabel = selectedDirCode !== null
       ? (dirs.find(d => d.directionCode === selectedDirCode)?.destination || String(selectedDirCode))
@@ -1004,12 +1099,10 @@
     const defaultName = lineDisplay ? `${stopName} · ${lineDisplay}` : stopName;
     const name = document.getElementById('fav-name').value.trim() || defaultName;
 
-    // Build fav: include both `line` (single string, for backward compat) and
-    // `lines` (array, for multi-line support in Favs.viewUrl / Favs.defaultName)
     const fav = {
       type: 'map', name, siteId, stopName,
-      line: lineStr,
-      lines: selectedLines.length > 0 ? [...selectedLines] : (lineStr ? [lineStr] : []),
+      line: lineStr,  // encoded: "188:1,194:2" for per-line dirs
+      lines: lineStr ? lineStr.split(',').map(s => s.split(':')[0]) : [],
       directionCode: selectedDirCode, directionLabel: dirLabel,
     };
 
