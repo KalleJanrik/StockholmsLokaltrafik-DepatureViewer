@@ -579,7 +579,14 @@ app.get('/api/stop-info', async (req, res) => {
         })),
       }));
 
-    res.json({ siteId, lines });
+    // Look up the stop name from the sites cache (best-effort)
+    let stopName;
+    try {
+      const sites = await getSites();
+      stopName = sites.find(s => String(s.id) === String(siteId))?.name;
+    } catch (_) {}
+
+    res.json({ siteId, name: stopName || null, lines });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -673,18 +680,21 @@ app.get('/api/stop-departures', async (req, res) => {
 
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`SL Bus Tracker → http://localhost:${PORT}`);
-  console.log(`  Stop    : ${SITE_ID}`);
-  console.log(`  Line    : ${LINE_DESIGNATION || '(all)'}`);
-  console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);
-  console.log(`  GTFS-RT : ${TRAFIKLAB_REALTIME_KEY ? 'enabled ✓' : 'disabled — add TRAFIKLAB_REALTIME_KEY to .env'}`);
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`SL Bus Tracker → http://localhost:${PORT}`);
+    console.log(`  Stop    : ${SITE_ID}`);
+    console.log(`  Line    : ${LINE_DESIGNATION || '(all)'}`);
+    console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);
+    console.log(`  GTFS-RT : ${TRAFIKLAB_REALTIME_KEY ? 'enabled ✓' : 'disabled — add TRAFIKLAB_REALTIME_KEY to .env'}`);
 
-  // Load route shape disk cache before GTFS (in case GTFS cache is fresh and skips re-parse)
-  loadRouteDiskCache();
+    loadRouteDiskCache();
 
-  if (TRAFIKLAB_STATIC_KEY) {
-    buildStaticLookup()
-      .catch(e => console.warn('[GTFS static] Error:', e.message));
-  }
-});
+    if (TRAFIKLAB_STATIC_KEY) {
+      buildStaticLookup()
+        .catch(e => console.warn('[GTFS static] Error:', e.message));
+    }
+  });
+}
+
+module.exports = app;
