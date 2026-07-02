@@ -64,21 +64,63 @@ test('departures-setup: save redirects to hub', async ({ page }) => {
 
   await page.goto('/departures-setup.html');
 
-  // departures-setup uses #results-list (not data-id on items)
+  // Step 1: search and select stop
   await page.fill('#stop-search', 'Telefon');
   await page.waitForSelector('#results-list.open');
   await page.click('#results-list .result-item');
 
-  // Output card appears via .show class (not inline style)
-  await page.waitForSelector('#output-card.show');
+  // Step 2: line picker appears — click line 188
+  await page.waitForSelector('#card-line', { state: 'visible' });
+  await page.click('.line-btn[data-designation="188"]');
 
-  // Save button is a .btn-primary with onclick="saveToHub()"
-  await page.click('button.btn-primary');
+  // Step 3: direction picker appears — click direction 1
+  await page.waitForSelector('#card-dir', { state: 'visible' });
+  await page.click('.dir-btn[data-dir-code="1"]');
 
+  // Output card appears
+  await page.waitForSelector('#output-card', { state: 'visible' });
+
+  // Save
+  await page.click('#save-btn');
   await expect(page).toHaveURL(/hub\.html/);
 });
 
-// ── Test 3: Hub displays saved favourites ─────────────────────────────────────
+// ── Test 3: Hub rename saves new name ─────────────────────────────────────────
+
+test('hub rename: clicking pencil shows input and saves new name', async ({ page }) => {
+  await page.goto('/hub.html');
+
+  // Seed a favourite
+  await page.evaluate(() => {
+    localStorage.setItem('sl-favorites', JSON.stringify([
+      { id: 'fav-1', type: 'map', name: 'Gammalt namn',
+        siteId: '9325', stopName: 'Telefonplan', line: '188', lines: ['188'] },
+    ]));
+  });
+  await page.reload();
+
+  // Click the rename (pencil) button
+  await page.click('.rename-btn');
+
+  // Input must become visible
+  const input = page.locator('.card-name-input');
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue('Gammalt namn');
+
+  // Type a new name and press Enter
+  await input.fill('Nytt namn');
+  await input.press('Enter');
+
+  // Input should be hidden and the displayed name updated
+  await expect(input).toBeHidden();
+  await expect(page.locator('.card-name')).toHaveText('Nytt namn');
+
+  // Reload and confirm the new name is persisted in localStorage
+  await page.reload();
+  await expect(page.locator('.card-name')).toHaveText('Nytt namn');
+});
+
+// ── Test 4: Hub displays saved favourites ─────────────────────────────────────
 
 test('hub shows saved map and journey favourites', async ({ page }) => {
   await page.goto('/hub.html');

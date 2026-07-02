@@ -7,7 +7,6 @@
   <script src="/favorites.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-
     body {
       background: #0f1117;
       color: #e8eaf0;
@@ -16,8 +15,6 @@
       display: flex;
       flex-direction: column;
     }
-
-    /* -- Topbar ------------------------------------------------------------ */
     #topbar {
       display: flex;
       align-items: center;
@@ -27,260 +24,110 @@
       border-bottom: 1px solid #2a2d3a;
       flex-shrink: 0;
     }
-    #topbar-title {
-      flex: 1;
-      font-size: 1rem;
-      font-weight: 700;
-      color: #fff;
-    }
+    #topbar-title { flex: 1; font-size: 1rem; font-weight: 700; color: #fff; }
     .topbar-btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: flex; align-items: center; justify-content: center;
       width: 30px; height: 30px;
-      background: #2a2d3a;
-      border: 1px solid #3a3e54;
-      border-radius: 6px;
-      color: #8b8fa8;
-      text-decoration: none;
-      font-size: 1rem;
-      flex-shrink: 0;
+      background: #2a2d3a; border: 1px solid #3a3e54; border-radius: 6px;
+      color: #8b8fa8; text-decoration: none; font-size: 1rem; flex-shrink: 0;
       transition: background 0.15s, color 0.15s;
     }
     .topbar-btn:hover { background: #353850; color: #e8eaf0; }
-
-    /* -- Content ----------------------------------------------------------- */
     main {
-      flex: 1;
-      max-width: 500px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 24px 16px 60px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+      flex: 1; max-width: 500px; width: 100%; margin: 0 auto;
+      padding: 24px 16px 60px; display: flex; flex-direction: column; gap: 16px;
     }
-
-    /* -- Step labels ------------------------------------------------------- */
     .step-label {
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: #45485e;
-      margin-bottom: 8px;
+      font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.1em; color: #45485e; margin-bottom: 8px;
     }
-
-    /* -- Card -------------------------------------------------------------- */
-    .card {
-      background: #1a1d27;
-      border: 1px solid #2a2d3a;
-      border-radius: 12px;
-      overflow: hidden;
-    }
-    .card-body {
-      padding: 16px;
-    }
-
-    /* -- Search input ------------------------------------------------------ */
-    .search-row {
-      display: flex;
-      gap: 8px;
-    }
+    .card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 12px; overflow: hidden; }
+    .card-body { padding: 16px; }
+    .search-row { display: flex; gap: 8px; }
     .search-input {
-      flex: 1;
-      background: #0f1117;
-      border: 1px solid #2a2d3a;
-      border-radius: 8px;
-      color: #e8eaf0;
-      font-family: inherit;
-      font-size: 0.9rem;
-      padding: 9px 12px;
-      outline: none;
-      transition: border-color 0.15s;
+      flex: 1; background: #0f1117; border: 1px solid #2a2d3a; border-radius: 8px;
+      color: #e8eaf0; font-family: inherit; font-size: 0.9rem; padding: 9px 12px;
+      outline: none; transition: border-color 0.15s;
     }
     .search-input:focus { border-color: #1877c8; }
     .search-input::placeholder { color: #45485e; }
-
     .search-btn {
-      padding: 9px 14px;
-      background: #1877c8;
-      border: none;
-      border-radius: 8px;
-      color: #fff;
-      font-size: 0.88rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 0.15s;
+      padding: 9px 14px; background: #1877c8; border: none; border-radius: 8px;
+      color: #fff; font-size: 0.88rem; font-weight: 600; font-family: inherit;
+      cursor: pointer; white-space: nowrap; transition: background 0.15s;
     }
     .search-btn:hover { background: #1b88e0; }
-
-    /* -- Dropdown results -------------------------------------------------- */
     .results-list {
-      margin-top: 8px;
-      display: none;
-      flex-direction: column;
-      border: 1px solid #2a2d3a;
-      border-radius: 8px;
-      overflow: hidden;
-      background: #0f1117;
+      margin-top: 8px; display: none; flex-direction: column;
+      border: 1px solid #2a2d3a; border-radius: 8px; overflow: hidden; background: #0f1117;
     }
     .results-list.open { display: flex; }
-
     .result-item {
-      padding: 10px 12px;
-      font-size: 0.88rem;
-      color: #e8eaf0;
-      cursor: pointer;
-      border-bottom: 1px solid #1e2130;
-      transition: background 0.1s;
+      padding: 10px 12px; font-size: 0.88rem; color: #e8eaf0; cursor: pointer;
+      border-bottom: 1px solid #1e2130; transition: background 0.1s;
     }
     .result-item:last-child { border-bottom: none; }
     .result-item:hover { background: #13151f; }
-
-    /* -- Selected stop chip ------------------------------------------------ */
     .selected-chip {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      margin-top: 10px;
-      padding: 8px 12px;
-      background: rgba(24,119,200,0.12);
-      border: 1px solid rgba(24,119,200,0.3);
-      border-radius: 8px;
+      display: none; align-items: center; gap: 8px; margin-top: 10px;
+      padding: 8px 12px; background: rgba(24,119,200,0.12);
+      border: 1px solid rgba(24,119,200,0.3); border-radius: 8px;
     }
     .selected-chip.show { display: flex; }
-    .chip-name {
-      flex: 1;
-      font-size: 0.88rem;
-      font-weight: 600;
-      color: #60a5fa;
-    }
+    .chip-name { flex: 1; font-size: 0.88rem; font-weight: 600; color: #60a5fa; }
     .chip-clear {
-      background: none;
-      border: none;
-      color: #6b6f88;
-      cursor: pointer;
-      font-size: 1rem;
-      line-height: 1;
-      padding: 2px 4px;
-      transition: color 0.15s;
+      background: none; border: none; color: #6b6f88; cursor: pointer;
+      font-size: 1rem; line-height: 1; padding: 2px 4px; transition: color 0.15s;
     }
     .chip-clear:hover { color: #f04a4a; }
-
-    /* -- Line input -------------------------------------------------------- */
-    .line-input {
-      width: 100%;
-      background: #0f1117;
-      border: 1px solid #2a2d3a;
-      border-radius: 8px;
-      color: #e8eaf0;
-      font-family: inherit;
-      font-size: 0.9rem;
-      padding: 9px 12px;
-      outline: none;
-      transition: border-color 0.15s;
+    .line-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .line-btn {
+      padding: 7px 14px; background: #0f1117; border: 1px solid #2a2d3a;
+      border-radius: 8px; color: #e8eaf0; font-size: 0.88rem; font-weight: 700;
+      font-family: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s;
     }
-    .line-input:focus { border-color: #1877c8; }
-    .line-input::placeholder { color: #45485e; }
-
-    .line-hint {
-      font-size: 0.75rem;
-      color: #45485e;
-      margin-top: 6px;
-      line-height: 1.4;
+    .line-btn:hover { background: #13151f; border-color: #3a3e54; }
+    .line-btn.active { background: rgba(24,119,200,0.2); border-color: #1877c8; color: #60a5fa; }
+    .dir-grid { display: flex; flex-direction: column; gap: 8px; }
+    .dir-btn {
+      padding: 10px 14px; background: #0f1117; border: 1px solid #2a2d3a;
+      border-radius: 8px; color: #e8eaf0; font-size: 0.88rem; font-weight: 600;
+      font-family: inherit; cursor: pointer; text-align: left;
+      transition: background 0.15s, border-color 0.15s;
     }
-
-    /* -- Step 2 output card ------------------------------------------------ */
-    #output-card {
-      display: none;
-    }
-    #output-card.show { display: block; }
-
-    .name-row {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .name-input {
-      flex: 1;
-      background: #0f1117;
-      border: 1px solid #2a2d3a;
-      border-radius: 8px;
-      color: #e8eaf0;
-      font-family: inherit;
-      font-size: 0.9rem;
-      padding: 9px 12px;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-    .name-input:focus { border-color: #1877c8; }
-
-    .action-row {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .btn-primary {
-      display: block;
-      width: 100%;
-      padding: 11px 16px;
-      background: #1877c8;
-      border: none;
-      border-radius: 8px;
-      color: #fff;
-      font-size: 0.95rem;
-      font-weight: 700;
-      font-family: inherit;
-      cursor: pointer;
-      text-align: center;
-      transition: background 0.15s;
-    }
-    .btn-primary:hover { background: #1b88e0; }
-
-    .btn-ghost {
-      display: block;
-      width: 100%;
-      padding: 10px 16px;
-      background: none;
-      border: 1px solid #2a2d3a;
-      border-radius: 8px;
-      color: #6b6f88;
-      font-size: 0.88rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      text-align: center;
-      text-decoration: none;
-      transition: border-color 0.15s, color 0.15s;
-    }
-    .btn-ghost:hover { border-color: #3a3e54; color: #e8eaf0; }
-
-    /* -- Skip line button -------------------------------------------------- */
-    .skip-row {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 8px;
-    }
+    .dir-btn:hover { background: #13151f; border-color: #3a3e54; }
+    .dir-btn.active { background: rgba(24,119,200,0.2); border-color: #1877c8; color: #60a5fa; }
+    .skip-row { display: flex; justify-content: flex-end; margin-top: 10px; }
     .skip-btn {
-      background: none;
-      border: none;
-      color: #1877c8;
-      font-size: 0.8rem;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      padding: 4px 0;
+      background: none; border: none; color: #1877c8; font-size: 0.8rem;
+      font-weight: 600; font-family: inherit; cursor: pointer; padding: 4px 0;
       transition: color 0.15s;
     }
     .skip-btn:hover { color: #60a5fa; }
-
-    /* -- Step 2 wrapper ---------------------------------------------------- */
-    #step2-card { display: none; }
-    #step2-card.show { display: block; }
+    .name-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .name-input {
+      flex: 1; background: #0f1117; border: 1px solid #2a2d3a; border-radius: 8px;
+      color: #e8eaf0; font-family: inherit; font-size: 0.9rem; padding: 9px 12px;
+      outline: none; transition: border-color 0.15s;
+    }
+    .name-input:focus { border-color: #1877c8; }
+    .action-row { display: flex; flex-direction: column; gap: 8px; }
+    .btn-primary {
+      display: block; width: 100%; padding: 11px 16px; background: #1877c8;
+      border: none; border-radius: 8px; color: #fff; font-size: 0.95rem;
+      font-weight: 700; font-family: inherit; cursor: pointer; text-align: center;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: #1b88e0; }
+    .btn-ghost {
+      display: block; width: 100%; padding: 10px 16px; background: none;
+      border: 1px solid #2a2d3a; border-radius: 8px; color: #6b6f88;
+      font-size: 0.88rem; font-weight: 600; font-family: inherit; cursor: pointer;
+      text-align: center; text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .btn-ghost:hover { border-color: #3a3e54; color: #e8eaf0; }
+    #card-line, #card-dir, #output-card { display: none; }
   </style>
 </head>
 <body>
@@ -312,15 +159,12 @@
     </div>
   </div>
 
-  <!-- Step 2: Line filter (optional) -->
-  <div id="step2-card">
-    <div class="step-label">Steg 2 - Linjefiltrer (valfritt)</div>
+  <!-- Step 2: Line picker -->
+  <div id="card-line">
+    <div class="step-label">Steg 2 - Valj linje (valfritt)</div>
     <div class="card">
       <div class="card-body">
-        <input type="text" id="line-input" class="line-input"
-               placeholder="Filtrera pa linje (valfritt), t.ex. 188"
-               autocomplete="off" />
-        <div class="line-hint">Lamna tomt for att visa alla linjer fran hallplatsen.</div>
+        <div class="line-grid" id="line-grid"></div>
         <div class="skip-row">
           <button class="skip-btn" onclick="skipLine()">Visa alla linjer</button>
         </div>
@@ -328,16 +172,26 @@
     </div>
   </div>
 
-  <!-- Output card -->
+  <!-- Step 3: Direction picker -->
+  <div id="card-dir">
+    <div class="step-label">Steg 3 - Valj riktning (valfritt)</div>
+    <div class="card">
+      <div class="card-body">
+        <div class="dir-grid" id="dir-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 4: Save -->
   <div id="output-card">
-    <div class="step-label">Steg 3 - Spara</div>
+    <div class="step-label" id="save-step-label">Steg 3 - Spara</div>
     <div class="card">
       <div class="card-body">
         <div class="name-row">
           <input type="text" id="fav-name" class="name-input" placeholder="Namn pa vyn (valfritt)" />
         </div>
         <div class="action-row">
-          <button class="btn-primary" onclick="saveToHub()">+ Spara till hub</button>
+          <button class="btn-primary" id="save-btn" onclick="saveToHub()">+ Spara till hub</button>
           <a href="#" id="open-link" class="btn-ghost">Oppna utan att spara</a>
         </div>
       </div>
@@ -347,42 +201,84 @@
 </main>
 
 <script>
-  const _p     = new URLSearchParams(location.search);
-  const favId  = _p.get('favId') || '';
+  const _p    = new URLSearchParams(location.search);
+  const favId = _p.get('favId') || '';
 
   let selectedSiteId   = '';
   let selectedStopName = '';
-  let selectedLine     = '';
+  let selectedLine     = '';    // '' = all lines
+  let selectedDirCode  = null;  // null = both directions
+  let stopInfoLines    = [];    // cached from /api/stop-info
 
-  // Pre-fill from favId
+  // Pre-fill from favId (edit mode)
   if (favId) {
     const fav = Favs.get(favId);
     if (fav && fav.type === 'departures') {
-      selectedSiteId   = fav.siteId   || '';
-      selectedStopName = fav.stopName || fav.siteId || '';
-      selectedLine     = fav.line     || '';
       document.getElementById('fav-name').value = fav.name || '';
-      if (selectedSiteId) selectStop(selectedSiteId, selectedStopName);
-      if (selectedLine)   document.getElementById('line-input').value = selectedLine;
+      document.getElementById('save-btn').textContent = 'Uppdatera';
+      (async () => {
+        await selectStop(fav.siteId, fav.stopName || fav.siteId);
+        const savedLine = fav.line || '';
+        const savedDir  = fav.directionCode != null ? fav.directionCode : null;
+        if (savedLine) {
+          selectedLine = savedLine;
+          const btn = document.querySelector('#line-grid .line-btn[data-designation="' + CSS.escape(savedLine) + '"]');
+          if (btn) {
+            btn.classList.add('active');
+            const lineInfo = stopInfoLines.find(l => l.designation === savedLine);
+            if (lineInfo && lineInfo.directions && lineInfo.directions.length > 0) {
+              renderDirPicker(lineInfo.directions);
+              document.getElementById('card-dir').style.display = 'block';
+              document.getElementById('save-step-label').textContent = 'Steg 4 - Spara';
+              selectedDirCode = savedDir;
+              if (savedDir != null) {
+                const dirBtn = document.querySelector('#dir-grid .dir-btn[data-dir-code="' + savedDir + '"]');
+                if (dirBtn) dirBtn.classList.add('active');
+              } else {
+                const bothBtn = document.querySelector('#dir-grid .dir-btn[data-dir-code="0"]');
+                if (bothBtn) bothBtn.classList.add('active');
+              }
+            }
+          }
+        }
+        updateOutputCard();
+      })();
     }
   } else {
     // Pre-fill from URL params
     const pSiteId = _p.get('siteId') || '';
     const pLine   = _p.get('line')   || '';
+    const pDir    = _p.get('directionCode') || '';
     if (pSiteId) {
-      // Fetch name from server then pre-select
-      fetch(`/api/site?siteId=${encodeURIComponent(pSiteId)}`)
+      fetch('/api/site?siteId=' + encodeURIComponent(pSiteId))
         .then(r => r.ok ? r.json() : null)
-        .then(data => {
-          if (data) selectStop(pSiteId, data.name);
-        }).catch(() => selectStop(pSiteId, pSiteId));
-    }
-    if (pLine) {
-      document.getElementById('line-input').value = pLine;
+        .then(async data => {
+          if (!data) return;
+          await selectStop(pSiteId, data.name);
+          if (pLine) {
+            selectedLine = pLine;
+            const btn = document.querySelector('#line-grid .line-btn[data-designation="' + CSS.escape(pLine) + '"]');
+            if (btn) {
+              btn.classList.add('active');
+              const lineInfo = stopInfoLines.find(l => l.designation === pLine);
+              if (lineInfo && lineInfo.directions && lineInfo.directions.length > 0) {
+                renderDirPicker(lineInfo.directions);
+                document.getElementById('card-dir').style.display = 'block';
+                document.getElementById('save-step-label').textContent = 'Steg 4 - Spara';
+                if (pDir) {
+                  selectedDirCode = parseInt(pDir, 10);
+                  const dirBtn = document.querySelector('#dir-grid .dir-btn[data-dir-code="' + pDir + '"]');
+                  if (dirBtn) dirBtn.classList.add('active');
+                }
+              }
+            }
+            updateOutputCard();
+          }
+        }).catch(() => {});
     }
   }
 
-  // -- Search --------------------------------------------------------------
+  // ── Search ───────────────────────────────────────────────────────────────────
   let searchTimeout = null;
 
   document.getElementById('stop-search').addEventListener('input', () => {
@@ -404,9 +300,7 @@
       const r = await fetch('/api/search?q=' + encodeURIComponent(q));
       const results = await r.json();
       renderResults(results);
-    } catch(e) {
-      console.error(e);
-    }
+    } catch(e) { console.error(e); }
   }
 
   function renderResults(results) {
@@ -417,14 +311,17 @@
       return;
     }
     list.innerHTML = results.map(r =>
-      `<div class="result-item" onclick="selectStop('${esc(r.id)}', '${esc(r.name)}')">${esc(r.name)}</div>`
+      '<div class="result-item" onclick="selectStop(\'' + esc(r.id) + '\',\'' + esc(r.name) + '\')">' + esc(r.name) + '</div>'
     ).join('');
     list.classList.add('open');
   }
 
-  function selectStop(id, name) {
+  // ── Stop selection ───────────────────────────────────────────────────────────
+  async function selectStop(id, name) {
     selectedSiteId   = id;
     selectedStopName = name;
+    selectedLine     = '';
+    selectedDirCode  = null;
 
     document.getElementById('stop-search').value = '';
     document.getElementById('results-list').classList.remove('open');
@@ -433,70 +330,150 @@
     document.getElementById('chip-name').textContent = name;
     document.getElementById('selected-chip').classList.add('show');
 
-    document.getElementById('step2-card').classList.add('show');
-    updateOutputCard();
+    document.getElementById('card-dir').style.display    = 'none';
+    document.getElementById('output-card').style.display = 'none';
+    document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+
+    document.getElementById('card-line').style.display = 'block';
+    document.getElementById('line-grid').innerHTML =
+      '<div style="color:#6b6f88;font-size:0.82rem">Laddar linjer...</div>';
+
+    try {
+      const info = await fetch('/api/stop-info?siteId=' + encodeURIComponent(id)).then(r => r.json());
+      stopInfoLines = info.lines || [];
+      renderLinePicker(stopInfoLines);
+    } catch(e) {
+      stopInfoLines = [];
+      document.getElementById('line-grid').innerHTML =
+        '<div style="color:#f04a4a;font-size:0.82rem">Kunde inte ladda linjer.</div>';
+    }
   }
 
   function clearStop() {
-    selectedSiteId   = '';
-    selectedStopName = '';
+    selectedSiteId = selectedStopName = selectedLine = '';
+    selectedDirCode = null;
+    stopInfoLines = [];
     document.getElementById('selected-chip').classList.remove('show');
-    document.getElementById('step2-card').classList.remove('show');
-    document.getElementById('output-card').classList.remove('show');
+    document.getElementById('card-line').style.display    = 'none';
+    document.getElementById('card-dir').style.display     = 'none';
+    document.getElementById('output-card').style.display  = 'none';
     document.getElementById('stop-search').value = '';
+    document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
   }
 
-  // -- Line filter ---------------------------------------------------------
-  document.getElementById('line-input').addEventListener('input', () => {
-    selectedLine = document.getElementById('line-input').value.trim();
-    updateOutputCard();
-  });
-
-  function skipLine() {
-    document.getElementById('line-input').value = '';
-    selectedLine = '';
-    updateOutputCard();
-  }
-
-  // -- Output card ---------------------------------------------------------
-  function updateOutputCard() {
-    if (!selectedSiteId) {
-      document.getElementById('output-card').classList.remove('show');
+  // ── Line picker ──────────────────────────────────────────────────────────────
+  function renderLinePicker(lines) {
+    const grid = document.getElementById('line-grid');
+    if (!lines.length) {
+      grid.innerHTML = '<div style="color:#6b6f88;font-size:0.82rem">Inga linjer hittades.</div>';
       return;
     }
-    document.getElementById('output-card').classList.add('show');
+    grid.innerHTML = lines.map(l =>
+      '<button class="line-btn" data-designation="' + esc(l.designation) + '" onclick="clickLineBtn(this)">' + esc(l.designation) + '</button>'
+    ).join('');
+  }
+
+  function clickLineBtn(btn) {
+    const desig = btn.dataset.designation;
+    const wasActive = btn.classList.contains('active');
+
+    document.querySelectorAll('#line-grid .line-btn').forEach(b => b.classList.remove('active'));
+
+    if (wasActive) {
+      selectedLine = '';
+      selectedDirCode = null;
+      document.getElementById('card-dir').style.display = 'none';
+      document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+      updateOutputCard();
+      return;
+    }
+
+    btn.classList.add('active');
+    selectedLine = desig;
+    selectedDirCode = null;
+
+    const lineInfo = stopInfoLines.find(l => l.designation === desig);
+    if (lineInfo && lineInfo.directions && lineInfo.directions.length > 0) {
+      renderDirPicker(lineInfo.directions);
+      document.getElementById('card-dir').style.display = 'block';
+      document.getElementById('save-step-label').textContent = 'Steg 4 - Spara';
+      document.getElementById('output-card').style.display = 'none';
+    } else {
+      document.getElementById('card-dir').style.display = 'none';
+      document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+      updateOutputCard();
+    }
+  }
+
+  function skipLine() {
+    document.querySelectorAll('#line-grid .line-btn').forEach(b => b.classList.remove('active'));
+    selectedLine = '';
+    selectedDirCode = null;
+    document.getElementById('card-dir').style.display = 'none';
+    document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+    updateOutputCard();
+  }
+
+  // ── Direction picker ─────────────────────────────────────────────────────────
+  function renderDirPicker(directions) {
+    const grid = document.getElementById('dir-grid');
+    const dirBtns = directions.map(d =>
+      '<button class="dir-btn" data-dir-code="' + esc(d.directionCode) + '" onclick="selectDir(' + d.directionCode + ', this)">' + esc(d.destination || 'Riktning ' + d.directionCode) + '</button>'
+    ).join('');
+    const both =
+      '<button class="dir-btn" data-dir-code="0" onclick="selectDir(null, this)">Bada riktningarna</button>';
+    grid.innerHTML = dirBtns + both;
+  }
+
+  function selectDir(code, btn) {
+    document.querySelectorAll('#dir-grid .dir-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedDirCode = code;
+    updateOutputCard();
+  }
+
+  // ── Output card ──────────────────────────────────────────────────────────────
+  function updateOutputCard() {
+    if (!selectedSiteId) {
+      document.getElementById('output-card').style.display = 'none';
+      return;
+    }
+    document.getElementById('output-card').style.display = 'block';
 
     const params = new URLSearchParams({ siteId: selectedSiteId });
     if (selectedLine) params.set('line', selectedLine);
-    const url = '/departures.html?' + params.toString();
-    document.getElementById('open-link').href = url;
+    if (selectedDirCode != null) params.set('directionCode', String(selectedDirCode));
+    document.getElementById('open-link').href = '/departures.html?' + params.toString();
 
-    // Auto-fill name if empty
     const nameInput = document.getElementById('fav-name');
     if (!nameInput.value.trim()) {
-      nameInput.placeholder = selectedLine
-        ? selectedStopName + ' - Linje ' + selectedLine
-        : selectedStopName;
+      let hint = selectedStopName;
+      if (selectedLine) {
+        hint += ' - Linje ' + selectedLine;
+        if (selectedDirCode) {
+          const lineInfo = stopInfoLines.find(l => l.designation === selectedLine);
+          const dir = lineInfo && lineInfo.directions.find(d => d.directionCode == selectedDirCode);
+          if (dir && dir.destination) hint += ' mot ' + dir.destination;
+        }
+      }
+      nameInput.placeholder = hint;
     }
   }
 
-  // -- Save ----------------------------------------------------------------
+  // ── Save ─────────────────────────────────────────────────────────────────────
   function saveToHub() {
-    if (!selectedSiteId) {
-      alert('Valj en hallplats forst.');
-      return;
-    }
+    if (!selectedSiteId) { alert('Valj en hallplats forst.'); return; }
     const customName = document.getElementById('fav-name').value.trim();
     const favData = {
-      type:     'departures',
-      siteId:   selectedSiteId,
-      stopName: selectedStopName,
-      line:     selectedLine || null,
+      type:          'departures',
+      siteId:        selectedSiteId,
+      stopName:      selectedStopName,
+      line:          selectedLine || null,
+      directionCode: selectedDirCode,
     };
     if (customName) favData.name = customName;
 
     if (favId) {
-      // Editing existing fav
       Favs.update(favId, favData);
     } else {
       Favs.add(favData);

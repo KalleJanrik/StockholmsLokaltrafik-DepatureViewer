@@ -628,11 +628,21 @@ app.get('/api/journey', async (req, res) => {
 
 // ── /api/stop-departures ──────────────────────────────────────────────────────
 // Returns next departures from a stop. No API key needed.
-// Query params: siteId, line (optional filter)
+// Query params: siteId, line (optional, supports "188:1,194:2" encoding), directionCode
 app.get('/api/stop-departures', async (req, res) => {
   try {
     const siteId = req.query.siteId || SITE_ID;
-    const lineFilter = (req.query.line || '').trim().toUpperCase();
+    const rawLine = (req.query.line || '').trim();
+    const directionCode = (req.query.directionCode !== undefined && req.query.directionCode !== '')
+      ? parseInt(req.query.directionCode, 10) : null;
+
+    // Parse per-line direction specs (e.g. "188:1,194:2")
+    const lineSpecs = rawLine
+      ? rawLine.split(',').map(s => {
+          const [desig, dir] = s.trim().split(':');
+          return { desig: desig.trim().toUpperCase(), dir: dir ? parseInt(dir, 10) : null };
+        })
+      : [];
 
     const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/departures`;
     console.log(`[departures] GET ${url}`);
@@ -644,25 +654,36 @@ app.get('/api/stop-departures', async (req, res) => {
     }
 
     const raw = await r.json();
-    const all = Array.isArray(raw) ? raw
+    let all = Array.isArray(raw) ? raw
       : (raw.departures ?? raw.data ?? raw.ResponseData ?? []);
 
+    // Apply line + direction filter
+    if (lineSpecs.length > 0) {
+      all = all.filter(d => {
+        const lineDesig = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
+        const spec = lineSpecs.find(s => s.desig === lineDesig);
+        if (!spec) return false;
+        if (spec.dir == null) return true;
+        return d.direction_code == null || d.direction_code == spec.dir;
+      });
+    } else if (directionCode != null) {
+      // Direction-only filter (no line filter)
+      const byDir = all.filter(d => d.direction_code == null || d.direction_code == directionCode);
+      if (byDir.length > 0) all = byDir;
+    }
+
     const departures = all
-      .filter(d => {
-        if (!lineFilter) return true;
-        const line = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
-        return line === lineFilter;
-      })
       .map(d => {
         const line = d.line || {};
         return {
-          line:          line.designation || d.LineNumber || '',
-          destination:   line.towards || d.Destination || d.destination || '',
-          scheduledTime: d.scheduled || d.scheduled_departure || d.ExpectedDateTime || null,
-          expectedTime:  d.expected  || d.expected_departure  || d.ExpectedDateTime || null,
-          mode:          line.transport_mode || d.TransportMode || 'BUS',
-          cancelled:     !!(d.cancelled || d.isCancelled || false),
-          journeyNumber: d.journey?.id || d.JourneyNumber || null,
+          line:           line.designation || d.LineNumber || '',
+          destination:    line.towards || d.Destination || d.destination || '',
+          scheduledTime:  d.scheduled || d.scheduled_departure || d.ExpectedDateTime || null,
+          expectedTime:   d.expected  || d.expected_departure  || d.ExpectedDateTime || null,
+          mode:           line.transport_mode || d.TransportMode || 'BUS',
+          cancelled:      !!(d.cancelled || d.isCancelled || false),
+          journeyNumber:  d.journey?.id || d.JourneyNumber || null,
+          direction_code: d.direction_code ?? null,
         };
       })
       .sort((a, b) => {

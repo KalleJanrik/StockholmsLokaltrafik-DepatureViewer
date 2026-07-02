@@ -60,6 +60,7 @@ window.Favs = {
     if (fav.type === 'departures') {
       const p = new URLSearchParams({ siteId: fav.siteId });
       if (fav.line) p.set('line', fav.line);
+      if (fav.directionCode != null) p.set('directionCode', String(fav.directionCode));
       p.set('favId', fav.id);
       return '/departures.html?' + p.toString();
     }

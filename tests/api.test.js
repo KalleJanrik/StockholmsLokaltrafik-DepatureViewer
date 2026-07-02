@@ -302,6 +302,28 @@ describe('GET /api/stop-departures', () => {
     });
   });
 
+  test('filters by directionCode', async () => {
+    fetch.mockResponseOnce(JSON.stringify({ departures: DEPARTURES_FIXTURE }));
+
+    const res = await request(app).get('/api/stop-departures?siteId=9325&directionCode=1');
+    expect(res.status).toBe(200);
+    expect(res.body.length).toBeGreaterThan(0);
+    res.body.forEach(dep => {
+      expect(dep.direction_code).not.toBe(2);
+    });
+  });
+
+  test('filters by line with per-line direction (188:1)', async () => {
+    fetch.mockResponseOnce(JSON.stringify({ departures: DEPARTURES_FIXTURE }));
+
+    const res = await request(app).get('/api/stop-departures?siteId=9325&line=188:1');
+    expect(res.status).toBe(200);
+    res.body.forEach(dep => {
+      expect(dep.line).toBe('188');
+      expect(dep.direction_code).toBe(1);
+    });
+  });
+
   test('returns sorted by expected time', async () => {
     fetch.mockResponseOnce(JSON.stringify({ departures: DEPARTURES_FIXTURE }));
 
