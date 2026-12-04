@@ -1,0 +1,13 @@
+node_modules
+.git
+.vscode
+.env
+.env.*
+!.env.example
+.gtfs-cache.json
+.route-cache.json
+tests
+test-results
+playwright.config.js
+_clean
+install-hooks.ps1

@@ -73,6 +73,7 @@ web_modules/
 # Generated caches (auto-rebuilt, can be large)
 .gtfs-cache.json
 .route-cache.json
+data/*.json
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache

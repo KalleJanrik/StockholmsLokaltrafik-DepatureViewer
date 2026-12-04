@@ -87,7 +87,7 @@ let tripToLine = new Map();
 let gtfsBuildTime = 0;
 let gtfsLoading = false;
 const GTFS_TTL      = 7 * 24 * 60 * 60 * 1000; // 7 days in-memory / on-disk
-const GTFS_CACHE_FILE = path.join(__dirname, '.gtfs-cache.json');
+const GTFS_CACHE_FILE = path.join(__dirname, 'data', '.gtfs-cache.json');
 
 function loadGtfsDiskCache() {
   try {
@@ -274,7 +274,7 @@ async function buildStaticLookup() {
 
 const routeCache = new Map(); // lineRef → { segments, points, fetchTime }
 const ROUTE_TTL       = 30 * 24 * 60 * 60 * 1000; // 30 days — routes rarely change
-const ROUTE_CACHE_FILE = path.join(__dirname, '.route-cache.json');
+const ROUTE_CACHE_FILE = path.join(__dirname, 'data', '.route-cache.json');
 
 function loadRouteDiskCache() {
   try {
