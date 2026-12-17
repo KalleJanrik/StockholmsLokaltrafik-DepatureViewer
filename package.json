@@ -1,6 +1,6 @@
 {
   "name": "sl-bus-tracker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Live SL bus tracker map for Home Assistant / webview",
   "main": "server.js",
   "scripts": {
@@ -12,7 +12,9 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "testMatch": ["**/tests/*.test.js"],
+    "testMatch": [
+      "**/tests/*.test.js"
+    ],
     "transform": {}
   },
   "dependencies": {
