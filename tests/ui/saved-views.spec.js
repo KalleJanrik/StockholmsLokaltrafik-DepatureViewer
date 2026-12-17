@@ -51,7 +51,7 @@ test('after saving, the hub highlights the new view and shows its link', async (
   await expect(page.locator('#saved-banner')).toBeVisible();
   const card = page.locator('.fav-card.just-saved');
   await expect(card).toHaveCount(1);
-  await expect(card.locator('.share-url')).toContainText('/v/');
+  await expect(card.locator('.share-url:not(.extra-url)')).toContainText('/v/');
 });
 
 test('the short link opens the view and follows later edits', async ({ page, request }) => {

@@ -16,7 +16,9 @@ plus Trafiklab GTFS Regional static and realtime feeds for the live map.
 
 ## Run it
 
-- **Next to Home Assistant:** see [docs/home-assistant.md](docs/home-assistant.md).
+- **Next to Home Assistant:** see [docs/home-assistant.md](docs/home-assistant.md)
+  (Webpage cards, kiosk mode for wall tablets).
+- **On an ESP32 panel (Tessera / ESP Screens):** see [docs/esp-screens.md](docs/esp-screens.md).
 - **Locally:**
 
   ```sh

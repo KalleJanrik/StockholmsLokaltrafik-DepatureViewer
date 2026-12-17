@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const { createViewsStore } = require('./views-store');
 const { viewPath } = require('./public/favorites');
+const { departuresState, journeyState, parseImageOptions, renderBoard } = require('./screen');
 
 const app = express();
 app.use(cors());
@@ -470,12 +471,45 @@ app.post('/api/views/import', jsonBody, (req, res) => {
   }
 });
 
+// Display options for the view pages (see public/display.js).
+const DISPLAY_PARAMS = ['kiosk', 'compact', 'scale'];
+
 // Short, stable link for dashboards: /v/<id> → the view's page. Editing the
 // view changes where it points, so Home Assistant cards never need updating.
 app.get('/v/:id', (req, res) => {
   const view = views.get(req.params.id);
   if (!view) return res.redirect(302, '/hub.html?missing=' + encodeURIComponent(req.params.id));
-  res.redirect(302, viewPath(view));
+  // Display options ride along, e.g. /v/<id>?kiosk=1 for a wall tablet.
+  let target = viewPath(view);
+  for (const key of DISPLAY_PARAMS) {
+    const v = req.query[key];
+    if (typeof v === 'string' && /^[A-Za-z0-9.]{1,8}$/.test(v)) {
+      target += (target.includes('?') ? '&' : '?') + key + '=' + encodeURIComponent(v);
+    }
+  }
+  res.redirect(302, target);
+});
+
+// Web app manifest per view, so "Add to Home screen" on a wall tablet opens
+// this view full screen in kiosk mode, without browser bars.
+app.get('/v/:id/manifest.webmanifest', (req, res) => {
+  const view = views.get(req.params.id);
+  if (!view) return res.status(404).json({ error: 'View not found' });
+  const scale = typeof req.query.scale === 'string' && /^[0-9.]{1,4}$/.test(req.query.scale) ? `&scale=${req.query.scale}` : '';
+  const name = view.name || view.stopName || (view.toName ? `Till ${view.toName}` : 'SL');
+  res.type('application/manifest+json').json({
+    name,
+    short_name: name.slice(0, 12),
+    id: `/v/${view.id}`,
+    start_url: `/v/${view.id}?kiosk=1${scale}`,
+    scope: '/',
+    display: 'fullscreen',
+    display_override: ['fullscreen', 'standalone'],
+    orientation: 'any',
+    background_color: '#0f1117',
+    theme_color: '#0f1117',
+    icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+  });
 });
 
 // ── /api/config ───────────────────────────────────────────────────────────────
@@ -659,37 +693,107 @@ app.get('/api/stop-info', async (req, res) => {
   }
 });
 
+// ── Journeys and stop departures ─────────────────────────────────────────────
+// Shared by the JSON endpoints below and by the screen outputs (/api/views/:id/state,
+// /v/:id/image.png). Errors carry .status so routes can pass it on.
+function httpError(status, message) {
+  const e = new Error(message);
+  e.status = status;
+  return e;
+}
+
+async function getJourneys(fromSiteId, toSiteId) {
+  if (!toSiteId) throw httpError(400, 'toSiteId required');
+  const sites    = await getSites();
+  const fromSite = sites.find(s => String(s.id) === String(fromSiteId));
+  const toSite   = sites.find(s => String(s.id) === String(toSiteId));
+  if (!fromSite) throw httpError(404, `From stop ${fromSiteId} not found`);
+  if (!toSite)   throw httpError(404, `To stop ${toSiteId} not found`);
+
+  const url = `${SL_JP_BASE}/trips` +
+    `?type_origin=any&name_origin=${toJpStopId(fromSiteId)}` +
+    `&type_destination=any&name_destination=${toJpStopId(toSiteId)}` +
+    `&calc_number_of_trips=3&language=sv&calc_one_direction=true`;
+
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`SL Journey Planner HTTP ${r.status}`);
+  const data = await r.json();
+
+  return {
+    from:     { id: fromSiteId, name: fromSite.name },
+    to:       { id: toSiteId,   name: toSite.name },
+    journeys: data.journeys || [],
+  };
+}
+
+// rawLine supports "188:1,194:2" (line:direction) encoding.
+async function getStopDepartures(siteId, rawLine = '', directionCode = null) {
+  rawLine = String(rawLine || '').trim();
+  const lineSpecs = rawLine
+    ? rawLine.split(',').map(s => {
+        const [desig, dir] = s.trim().split(':');
+        return { desig: desig.trim().toUpperCase(), dir: dir ? parseInt(dir, 10) : null };
+      })
+    : [];
+
+  const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/departures`;
+  console.log(`[departures] GET ${url}`);
+  const r = await fetch(url);
+  if (!r.ok) {
+    const txt = await r.text().catch(() => '');
+    console.error(`[departures] HTTP ${r.status}: ${txt.slice(0, 200)}`);
+    throw httpError(r.status, `SL API HTTP ${r.status}`);
+  }
+
+  const raw = await r.json();
+  let all = Array.isArray(raw) ? raw
+    : (raw.departures ?? raw.data ?? raw.ResponseData ?? []);
+
+  // Apply line + direction filter
+  if (lineSpecs.length > 0) {
+    all = all.filter(d => {
+      const lineDesig = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
+      const spec = lineSpecs.find(s => s.desig === lineDesig);
+      if (!spec) return false;
+      if (spec.dir == null) return true;
+      return d.direction_code == null || d.direction_code == spec.dir;
+    });
+  } else if (directionCode != null) {
+    // Direction-only filter (no line filter)
+    const byDir = all.filter(d => d.direction_code == null || d.direction_code == directionCode);
+    if (byDir.length > 0) all = byDir;
+  }
+
+  return all
+    .map(d => {
+      const line = d.line || {};
+      return {
+        line:           line.designation || d.LineNumber || '',
+        destination:    line.towards || d.Destination || d.destination || '',
+        scheduledTime:  d.scheduled || d.scheduled_departure || d.ExpectedDateTime || null,
+        expectedTime:   d.expected  || d.expected_departure  || d.ExpectedDateTime || null,
+        mode:           line.transport_mode || d.TransportMode || 'BUS',
+        cancelled:      !!(d.cancelled || d.isCancelled || false),
+        journeyNumber:  d.journey?.id || d.JourneyNumber || null,
+        direction_code: d.direction_code ?? null,
+      };
+    })
+    .sort((a, b) => {
+      const ta = new Date(a.expectedTime || a.scheduledTime || 0);
+      const tb = new Date(b.expectedTime || b.scheduledTime || 0);
+      return ta - tb;
+    });
+}
+
 // ── /api/journey ──────────────────────────────────────────────────────────────
 // Returns next journeys from one SL stop to another using SL Journey Planner v2.
 // No API key required. URL params: fromSiteId (defaults to SITE_ID), toSiteId (required)
 app.get('/api/journey', async (req, res) => {
   const fromSiteId = req.query.fromSiteId || req.query.siteId || SITE_ID;
-  const toSiteId   = req.query.toSiteId;
-  if (!toSiteId) return res.status(400).json({ error: 'toSiteId required' });
-
   try {
-    const sites    = await getSites();
-    const fromSite = sites.find(s => String(s.id) === String(fromSiteId));
-    const toSite   = sites.find(s => String(s.id) === String(toSiteId));
-    if (!fromSite) return res.status(404).json({ error: `From stop ${fromSiteId} not found` });
-    if (!toSite)   return res.status(404).json({ error: `To stop ${toSiteId} not found` });
-
-    const url = `${SL_JP_BASE}/trips` +
-      `?type_origin=any&name_origin=${toJpStopId(fromSiteId)}` +
-      `&type_destination=any&name_destination=${toJpStopId(toSiteId)}` +
-      `&calc_number_of_trips=3&language=sv&calc_one_direction=true`;
-
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`SL Journey Planner HTTP ${r.status}`);
-    const data = await r.json();
-
-    res.json({
-      from:     { id: fromSiteId, name: fromSite.name },
-      to:       { id: toSiteId,   name: toSite.name },
-      journeys: data.journeys || [],
-    });
+    res.json(await getJourneys(fromSiteId, req.query.toSiteId));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 
@@ -699,70 +803,79 @@ app.get('/api/journey', async (req, res) => {
 app.get('/api/stop-departures', async (req, res) => {
   try {
     const siteId = req.query.siteId || SITE_ID;
-    const rawLine = (req.query.line || '').trim();
     const directionCode = (req.query.directionCode !== undefined && req.query.directionCode !== '')
       ? parseInt(req.query.directionCode, 10) : null;
-
-    // Parse per-line direction specs (e.g. "188:1,194:2")
-    const lineSpecs = rawLine
-      ? rawLine.split(',').map(s => {
-          const [desig, dir] = s.trim().split(':');
-          return { desig: desig.trim().toUpperCase(), dir: dir ? parseInt(dir, 10) : null };
-        })
-      : [];
-
-    const url = `${SL_BASE}/sites/${encodeURIComponent(siteId)}/departures`;
-    console.log(`[departures] GET ${url}`);
-    const r = await fetch(url);
-    if (!r.ok) {
-      const txt = await r.text().catch(() => '');
-      console.error(`[departures] HTTP ${r.status}: ${txt.slice(0, 200)}`);
-      return res.status(r.status).json({ error: `SL API HTTP ${r.status}` });
-    }
-
-    const raw = await r.json();
-    let all = Array.isArray(raw) ? raw
-      : (raw.departures ?? raw.data ?? raw.ResponseData ?? []);
-
-    // Apply line + direction filter
-    if (lineSpecs.length > 0) {
-      all = all.filter(d => {
-        const lineDesig = (d.line?.designation || d.LineNumber || '').toString().toUpperCase();
-        const spec = lineSpecs.find(s => s.desig === lineDesig);
-        if (!spec) return false;
-        if (spec.dir == null) return true;
-        return d.direction_code == null || d.direction_code == spec.dir;
-      });
-    } else if (directionCode != null) {
-      // Direction-only filter (no line filter)
-      const byDir = all.filter(d => d.direction_code == null || d.direction_code == directionCode);
-      if (byDir.length > 0) all = byDir;
-    }
-
-    const departures = all
-      .map(d => {
-        const line = d.line || {};
-        return {
-          line:           line.designation || d.LineNumber || '',
-          destination:    line.towards || d.Destination || d.destination || '',
-          scheduledTime:  d.scheduled || d.scheduled_departure || d.ExpectedDateTime || null,
-          expectedTime:   d.expected  || d.expected_departure  || d.ExpectedDateTime || null,
-          mode:           line.transport_mode || d.TransportMode || 'BUS',
-          cancelled:      !!(d.cancelled || d.isCancelled || false),
-          journeyNumber:  d.journey?.id || d.JourneyNumber || null,
-          direction_code: d.direction_code ?? null,
-        };
-      })
-      .sort((a, b) => {
-        const ta = new Date(a.expectedTime || a.scheduledTime || 0);
-        const tb = new Date(b.expectedTime || b.scheduledTime || 0);
-        return ta - tb;
-      });
-
-    res.json(departures);
+    res.json(await getStopDepartures(siteId, req.query.line, directionCode));
   } catch (e) {
     console.error('[/api/stop-departures]', e.message);
-    res.status(500).json({ error: e.message });
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+// ── Screen outputs: /api/views/:id/state and /v/:id/image.(png|jpg) ───────────
+// For small screens that can't show a web page, such as ESP32 panels driven by
+// Home Assistant (Tessera / ESP Screens): a JSON state for a REST sensor, and a
+// picture of the board for a Generic Camera. See docs/esp-screens.md.
+const STATE_TTL_MS = 15_000;
+const stateCache = new Map(); // view id → { key, at, promise }
+
+async function loadViewState(view) {
+  const now = Date.now();
+  const key = JSON.stringify(view);
+  const hit = stateCache.get(view.id);
+  if (hit && hit.key === key && now - hit.at < STATE_TTL_MS) return hit.promise;
+
+  const promise = (async () => {
+    if (view.type === 'journey') {
+      const data = await getJourneys(view.fromId, view.toId);
+      return journeyState(view, data, new Date());
+    }
+    const lineStr = view.line || (Array.isArray(view.lines) ? view.lines.join(',') : '');
+    const deps = await getStopDepartures(view.siteId, lineStr, view.directionCode ?? null);
+    let stopName = view.stopName;
+    if (!stopName) {
+      try { stopName = (await getSites()).find(s => String(s.id) === String(view.siteId))?.name; } catch (_) {}
+    }
+    return departuresState(view, deps, new Date(), stopName);
+  })();
+  stateCache.set(view.id, { key, at: now, promise });
+  promise.catch(() => stateCache.delete(view.id));
+  return promise;
+}
+
+app.get('/api/views/:id/state', async (req, res) => {
+  const view = views.get(req.params.id);
+  if (!view) return res.status(404).json({ error: 'View not found' });
+  try {
+    res.set('Cache-Control', 'no-store').json(await loadViewState(view));
+  } catch (err) {
+    res.status(err.status && err.status < 500 ? err.status : 502).json({ error: err.message });
+  }
+});
+
+app.get('/v/:id/image.:ext(png|jpg|jpeg)', async (req, res) => {
+  const view = views.get(req.params.id);
+  if (!view) return res.status(404).json({ error: 'View not found' });
+  const opts = parseImageOptions(req.query);
+  let state;
+  try {
+    state = await loadViewState(view);
+  } catch (err) {
+    console.warn(`[image] ${view.id}: ${err.message}`);
+    state = {
+      type: view.type,
+      title: view.stopName || (view.toName ? `Till ${view.toName}` : view.name) || '',
+      error: view.type === 'journey' ? 'Kunde inte hämta resor' : 'Kunde inte hämta avgångar',
+      departures: [],
+    };
+  }
+  try {
+    const jpeg = req.params.ext !== 'png';
+    const buf = await renderBoard(state, opts, jpeg ? 'jpeg' : 'png');
+    res.set('Cache-Control', 'no-store').type(jpeg ? 'jpeg' : 'png').send(buf);
+  } catch (err) {
+    console.error('[image]', err);
+    res.status(500).json({ error: err.message });
   }
 });
 
