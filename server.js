@@ -5,10 +5,15 @@ const cors = require('cors');
 const GtfsRealtimeBindings = require('gtfs-realtime-bindings');
 const path = require('path');
 const fs = require('fs');
+const { createViewsStore } = require('./views-store');
+const { viewPath } = require('./public/favorites');
 
 const app = express();
 app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Caches and saved views live here (a Docker volume in production).
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 
 const PORT             = process.env.PORT || 3000;
 const SITE_ID          = process.env.SITE_ID || '9192';
@@ -90,7 +95,7 @@ let tripToLine = new Map();
 let gtfsBuildTime = 0;
 let gtfsLoading = false;
 const GTFS_TTL      = 7 * 24 * 60 * 60 * 1000; // 7 days in-memory / on-disk
-const GTFS_CACHE_FILE = path.join(__dirname, 'data', '.gtfs-cache.json');
+const GTFS_CACHE_FILE = path.join(DATA_DIR, '.gtfs-cache.json');
 
 function loadGtfsDiskCache() {
   try {
@@ -277,7 +282,7 @@ async function buildStaticLookup() {
 
 const routeCache = new Map(); // lineRef → { segments, points, fetchTime }
 const ROUTE_TTL       = 30 * 24 * 60 * 60 * 1000; // 30 days — routes rarely change
-const ROUTE_CACHE_FILE = path.join(__dirname, 'data', '.route-cache.json');
+const ROUTE_CACHE_FILE = path.join(DATA_DIR, '.route-cache.json');
 
 function loadRouteDiskCache() {
   try {
@@ -433,6 +438,44 @@ app.get('/api/health', (req, res) => {
       routeShapes: routeCache.size,
     },
   });
+});
+
+// ── /api/views ────────────────────────────────────────────────────────────────
+// Saved views, shared by every browser and dashboard. Stored in DATA_DIR.
+const views = createViewsStore(DATA_DIR);
+const jsonBody = express.json({ limit: '256kb' });
+
+app.get('/api/views', (req, res) => res.json(views.list()));
+
+app.put('/api/views/:id', jsonBody, (req, res) => {
+  try {
+    const { view, created } = views.put(req.params.id, req.body);
+    res.status(created ? 201 : 200).json(view);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/views/:id', (req, res) => {
+  if (!views.delete(req.params.id)) return res.status(404).json({ error: 'View not found' });
+  res.status(204).end();
+});
+
+// One-time move of views from a browser's old localStorage list.
+app.post('/api/views/import', jsonBody, (req, res) => {
+  try {
+    res.json({ added: views.import(req.body) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Short, stable link for dashboards: /v/<id> → the view's page. Editing the
+// view changes where it points, so Home Assistant cards never need updating.
+app.get('/v/:id', (req, res) => {
+  const view = views.get(req.params.id);
+  if (!view) return res.redirect(302, '/hub.html?missing=' + encodeURIComponent(req.params.id));
+  res.redirect(302, viewPath(view));
 });
 
 // ── /api/config ───────────────────────────────────────────────────────────────

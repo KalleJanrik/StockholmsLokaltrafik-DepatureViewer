@@ -63,15 +63,23 @@ fetched about once a week.
 
 ## 4. Add views to a dashboard
 
-Open `http://<host>:3000/hub.html`, set up a map, departure board or journey,
-and copy the page URL. In HA: edit dashboard → Add card → Webpage, and paste
-the URL. YAML equivalent:
+Open `http://<host>:3000/hub.html` (**Mina vyer**) and create a view: a
+departure board, live map or journey A → B. Saved views are stored on the
+server (`views.json` in the `sl-data` volume), so every browser and dashboard
+sees the same list.
+
+Each view has a short, fixed link like `http://<host>:3000/v/lq3k9a2b`. Click
+**Kopiera** on its card, then in HA: edit dashboard → Add card → Webpage, and
+paste the link. YAML equivalent:
 
 ```yaml
 type: iframe
-url: http://192.168.1.10:3000/departures.html?siteId=9192&line=188:1
+url: http://192.168.1.10:3000/v/lq3k9a2b
 aspect_ratio: 75%
 ```
+
+The link always opens the view's current settings, so editing a view in the
+hub updates every dashboard showing it. Deleting a view breaks its link.
 
 Things to know:
 
@@ -80,8 +88,6 @@ Things to know:
   too, e.g. through the same reverse proxy.
 - **Reachability:** the URL must work from every device that shows the
   dashboard. A LAN IP works at home but not on your phone away from home.
-- **Saved views** are currently stored in each browser, so set them up on
-  the device that shows them, or use the full URL with its query parameters.
 
 ## 5. Update or roll back
 

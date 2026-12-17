@@ -179,6 +179,10 @@
 
     /* ── Output ── */
     #output-card { display: none; }
+    .save-hint { font-size: 0.82rem; color: #8b8fa8; line-height: 1.45; margin: 10px 0 4px; }
+    .save-hint b { color: #c8cce0; }
+    details.advanced { margin-top: 14px; }
+    details.advanced summary { cursor: pointer; font-size: 0.8rem; color: #6b6f88; margin-bottom: 8px; }
 
     /* Name field */
     .name-label {
@@ -299,10 +303,10 @@
 
 <header>
   <div class="header-top">
-    <h1>Reseplanerare</h1>
-    <a href="/hub.html" id="back-link" class="back-link">← Hub</a>
+    <h1 id="page-title">Ny resa A → B</h1>
+    <a href="/hub.html" class="back-link">← Mina vyer</a>
   </div>
-  <p>Välj start- och målhållplats</p>
+  <p>Välj var resan börjar och slutar. Vyn visar de nästa resorna, med byten.</p>
 </header>
 
 <!-- Step 1: From stop -->
@@ -359,15 +363,19 @@
     <span class="card-label">Klar</span>
   </div>
   <div class="card-body">
-    <div class="name-label">Namn i hubben</div>
+    <div class="name-label">Namn på vyn</div>
     <input id="fav-name" type="text" placeholder="T.ex. Till jobbet, Hem…" />
+    <div class="save-hint">När du sparar hamnar vyn i <b>Mina vyer</b> och får en fast länk som du kan lägga in i Home Assistant.</div>
 
-    <button class="save-hub-btn" id="save-hub-btn" onclick="saveToHub()">＋ Spara till hub</button>
-    <button class="open-only-link" onclick="openWithoutSaving()">Öppna utan att spara →</button>
+    <button class="save-hub-btn" id="save-hub-btn" onclick="saveToHub()">＋ Spara vyn</button>
+    <button class="open-only-link" onclick="openWithoutSaving()">Förhandsgranska utan att spara →</button>
 
-    <div class="output-label">URL — kopiera till Home Assistant eller delningslänk</div>
-    <div class="url-block" id="url-block"></div>
-    <button class="copy-btn" onclick="copyUrl(this)">Kopiera URL</button>
+    <details class="advanced">
+      <summary>Avancerat</summary>
+      <div class="output-label">Direktlänk med inställningarna i adressen (följer inte med om du ändrar vyn senare)</div>
+      <div class="url-block" id="url-block"></div>
+      <button class="copy-btn" onclick="copyUrl(this)">Kopiera länk</button>
+    </details>
   </div>
 </div>
 
@@ -551,12 +559,12 @@
 
     const saveBtn = document.getElementById('save-hub-btn');
     const isEditing = !!(_favId && (() => { try { return Favs.get(_favId); } catch(_){} })());
-    saveBtn.textContent = isEditing ? '✓ Uppdatera i hub' : '＋ Spara till hub';
+    saveBtn.textContent = isEditing ? '✓ Uppdatera vyn' : '＋ Spara vyn';
     saveBtn.classList.toggle('update', isEditing);
   }
 
   // ── Hub actions ─────────────────────────────────────────────────────────────
-  function saveToHub() {
+  async function saveToHub() {
     if (!stops.from || !stops.to) { alert('Välj start- och målhållplats först.'); return; }
 
     const name = document.getElementById('fav-name').value.trim()
@@ -568,17 +576,19 @@
       toId:   stops.to.id,   toName:   stops.to.name,
     };
 
+    let id = _favId;
     try {
       if (_favId && Favs.get(_favId)) {
         Favs.update(_favId, fav);
       } else {
-        Favs.add(fav);
+        id = Favs.add(fav);
       }
+      await Favs.flush();
     } catch (e) {
       alert('Kunde inte spara: ' + e.message);
       return;
     }
-    location.href = '/hub.html';
+    location.href = '/hub.html?saved=' + encodeURIComponent(id);
   }
 
   function openWithoutSaving() {
@@ -601,6 +611,7 @@
 
   // ── Pre-fill from favId or URL params ─────────────────────────────────────
   async function prefill() {
+    await Favs.ready;
     let fromId = _up.get('fromSiteId') || _up.get('siteId');
     let toId   = _up.get('toSiteId');
 
@@ -630,6 +641,13 @@
   }
 
   prefill();
+  // Title says whether we're creating or changing a view.
+  if (new URLSearchParams(location.search).get('favId')) {
+    Favs.ready.then(() => {
+      const id = new URLSearchParams(location.search).get('favId');
+      if (Favs.get(id)) { document.getElementById('page-title').textContent = 'Ändra resa A → B'; document.title = 'Ändra resa · SL Viewer'; }
+    });
+  }
 </script>
 </body>
 </html>
