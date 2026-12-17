@@ -33,3 +33,7 @@ plus Trafiklab GTFS Regional static and realtime feeds for the live map.
 npm test          # API tests (SL calls are mocked)
 npm run test:ui   # Playwright UI tests
 ```
+
+## Release
+
+See [docs/releasing.md](docs/releasing.md).

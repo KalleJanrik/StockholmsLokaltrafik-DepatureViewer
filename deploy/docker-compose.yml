@@ -8,7 +8,9 @@
 # See docs/home-assistant.md for details.
 services:
   sl-departures:
-    image: ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:latest
+    # Pin a release version and upgrade on purpose (see docs/home-assistant.md).
+    # Releases: https://github.com/KalleJanrik/StockholmsLokaltrafik-DepatureViewer/releases
+    image: ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:1.0.0
     container_name: sl-departures
     ports:
       - "3000:3000"

@@ -357,6 +357,7 @@ describe('GET /api/health', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(res.body).toHaveProperty('uptime');
+    expect(res.body.version).toBe(require('../package.json').version);
     expect(res.body).toHaveProperty('realtime');
     expect(res.body).toHaveProperty('gtfsStatic');
     expect(fetch).not.toHaveBeenCalled();
