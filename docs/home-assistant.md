@@ -5,14 +5,24 @@ same host, and its pages are shown on dashboards as Webpage cards.
 
 ## 1. Get the image
 
-The image is published to GitHub Container Registry on every push to `main`
-(tag `latest`) and on `v*` tags (e.g. `1.2.0`, `1.2`). It is built for
-`linux/amd64` and `linux/arm64`, so it runs on a PC, NUC, Raspberry Pi or
-HA Green style hardware.
+Images are published to GitHub Container Registry for `linux/amd64` and
+`linux/arm64`, so they run on a PC, NUC, Raspberry Pi or HA Green style
+hardware.
+
+| Tag | What it is | Use it for |
+| --- | --- | --- |
+| `1.2.3` | One exact release | **Your HA host.** Upgrade on purpose. |
+| `1.2`, `1` | Newest release in that line | Auto-updating within a version line |
+| `latest` | Newest release | Quick tries |
+| `main`, `sha-abc1234` | Unreleased build of `main` | Testing before a release |
 
 ```
-ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:latest
+ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:1.0.0
 ```
+
+Each release also has a page with notes on
+[GitHub Releases](https://github.com/KalleJanrik/StockholmsLokaltrafik-DepatureViewer/releases).
+`http://<host>:3000/api/health` shows which version is running.
 
 The repository is private, so the package is private too. Pick one:
 
@@ -73,8 +83,13 @@ Things to know:
 - **Saved views** are currently stored in each browser, so set them up on
   the device that shows them, or use the full URL with its query parameters.
 
-## 5. Update
+## 5. Update or roll back
+
+Change the version in `image:` in your `docker-compose.yml`, then:
 
 ```sh
 docker compose pull && docker compose up -d
 ```
+
+To roll back, put the previous version back and run the same command. The
+GTFS cache in the `sl-data` volume is kept either way.

@@ -16,6 +16,8 @@ const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
 const CARTO_API_KEY          = process.env.CARTO_API_KEY || '';
+// Set by the Docker build (APP_VERSION build arg); falls back to package.json.
+const APP_VERSION = process.env.APP_VERSION || require('./package.json').version;
 const SL_JP_BASE = 'https://journeyplanner.integration.sl.se/v2';
 
 // SL site IDs (e.g. 9192) → Journey Planner global stop ID (e.g. 9091001000009192)
@@ -421,6 +423,7 @@ async function fetchAllVehicles() {
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
+    version: APP_VERSION,
     uptime: Math.round(process.uptime()),
     realtime: !!TRAFIKLAB_REALTIME_KEY,
     gtfsStatic: {
@@ -724,7 +727,7 @@ app.get('/api/stop-departures', async (req, res) => {
 // ── Boot ──────────────────────────────────────────────────────────────────────
 if (require.main === module) {
   app.listen(PORT, () => {
-    console.log(`SL Bus Tracker → http://localhost:${PORT}`);
+    console.log(`SL Bus Tracker ${APP_VERSION} → http://localhost:${PORT}`);
     console.log(`  Stop    : ${SITE_ID}`);
     console.log(`  Line    : ${LINE_DESIGNATION || '(all)'}`);
     console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);

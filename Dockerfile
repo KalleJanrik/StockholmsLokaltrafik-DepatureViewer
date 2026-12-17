@@ -1,6 +1,11 @@
 FROM node:24-alpine
 
+# Release version, passed in by CI (see .github/workflows/docker-publish.yml).
+ARG APP_VERSION=dev
+LABEL org.opencontainers.image.version=$APP_VERSION
+
 ENV NODE_ENV=production \
+    APP_VERSION=$APP_VERSION \
     PORT=3000
 
 WORKDIR /app
