@@ -322,7 +322,9 @@ function ptToSegDist(lat, lon, lat1, lon1, lat2, lon2) {
 
 function isNearRoute(lat, lon, lineRef = LINE_DESIGNATION, maxMeters = 120) {
   const cached = routeCache.get(lineRef);
-  if (!cached) return true; // no shape yet, let everything through
+  // No shape (static GTFS missing or still loading): we can't tell which line a
+  // vehicle is on, so match nothing rather than showing every vehicle in the region.
+  if (!cached) return false;
   for (const seg of cached.segments) {
     for (let i = 0; i < seg.length - 1; i++) {
       if (ptToSegDist(lat, lon, seg[i][0], seg[i][1], seg[i+1][0], seg[i+1][1]) < maxMeters) {
