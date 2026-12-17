@@ -1,0 +1,26 @@
+# Runs the published image next to Home Assistant (HA Container setups).
+#
+#   1. Copy this file and ../.env.example (as .env) into a folder on the HA host.
+#   2. Fill in the Trafiklab keys in .env.
+#   3. docker compose up -d
+#   4. Open http://<host>:3000/hub.html and add views to HA as Webpage cards.
+#
+# See docs/home-assistant.md for details.
+services:
+  sl-departures:
+    image: ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:latest
+    container_name: sl-departures
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      PORT: "3000"
+      TZ: Europe/Stockholm
+    volumes:
+      # Named volume: keeps the GTFS cache across restarts and updates, so the
+      # rate-limited SL zip is only downloaded about once a week.
+      - sl-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  sl-data:
