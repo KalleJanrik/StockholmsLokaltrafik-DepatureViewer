@@ -16,15 +16,15 @@
     "transform": {}
   },
   "dependencies": {
-    "express": "^4.18.2",
+    "express": "^4.22.3",
     "dotenv": "^16.3.1",
     "node-fetch": "^2.7.0",
-    "gtfs-realtime-bindings": "^1.1.1",
+    "gtfs-realtime-bindings": "^3.0.0",
     "cors": "^2.8.5",
-    "unzipper": "^0.10.14"
+    "unzipper": "^0.12.5"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
+    "jest": "^30.5.2",
     "supertest": "^7.0.0",
     "jest-fetch-mock": "^3.0.3",
     "@playwright/test": "^1.45.0"
