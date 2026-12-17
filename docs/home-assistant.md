@@ -81,6 +81,37 @@ aspect_ratio: 75%
 The link always opens the view's current settings, so editing a view in the
 hub updates every dashboard showing it. Deleting a view breaks its link.
 
+### Card sizes
+
+The view pages adapt to the card they sit in, so pick any `aspect_ratio`:
+
+- **Small cards** (under about 380 × 340 px): tighter rows, no status bar, and
+  only whole rows, no scrolling inside the card.
+- **Tiny cards** (under about 260 × 200 px): only the departures, no top bar.
+- **Narrow cards** (under 480 px wide): the live map drops its side panel.
+
+Add `?compact=1` to the link to force the small layout, or `?compact=0` to
+keep the normal one.
+
+### Wall tablets and kiosk screens
+
+Add `?kiosk=1` to a view's link, e.g. `http://<host>:3000/v/lq3k9a2b?kiosk=1`
+(the hub has it under **Fler länkar** on each view):
+
+- no buttons, no status bar and no scrolling: as many whole rows as fit;
+- text scales with the screen, from a phone to a TV; `&scale=1.3` makes it
+  bigger, `&scale=0.8` smaller;
+- the cursor hides when idle, the screen is kept awake where the browser
+  allows it, and the first tap switches to full screen.
+
+To get rid of the browser's own bars for good, open the kiosk link on the
+tablet and choose **Add to Home screen** (Chrome/Edge on Android, Safari on
+iPad). It then opens straight into the view, full screen. A kiosk browser
+such as Fully Kiosk Browser works too: use the kiosk link as its start URL.
+
+For ESP32 panels that can't show web pages, see
+[esp-screens.md](esp-screens.md).
+
 Things to know:
 
 - **https:** if you open HA over https (Nabu Casa, a reverse proxy), the

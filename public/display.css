@@ -1,0 +1,86 @@
+/*
+ * Display modes for the view pages. Classes are set on <html> by display.js.
+ * Pages use rem units, so changing the root font size scales the whole page.
+ */
+
+/* ── Rows that don't fit (kiosk and small cards) ───────────────────────────── */
+.fit-hidden { display: none !important; }
+html.fit #dep-list,
+html.fit #journey-list,
+html.fit #panel-body { overflow: hidden; }
+
+/* ── Small: a Home Assistant Webpage card ──────────────────────────────────── */
+html.size-sm { font-size: 15px; }
+html.size-xs { font-size: 14px; }
+html.size-sm #statusbar { display: none; }
+html.size-sm #topbar { padding: 6px 10px; gap: 8px; }
+html.size-sm #stop-name { font-size: 1.1rem; }
+html.size-sm .stop-name,
+html.size-sm .to-line { font-size: 0.95rem; }
+html.size-sm .stop-sub,
+html.size-sm .from-line { font-size: 0.62rem; }
+html.size-sm .topbar-btn,
+html.size-sm .setup-btn { width: 26px; height: 26px; font-size: 0.85rem; }
+html.size-sm #toggle-buses,
+html.size-sm #toggle-all-buses,
+html.size-sm #dir-badge { display: none !important; }
+
+html.size-sm #dep-list { padding: 0; }
+html.size-sm .dep-row { padding: 6px 10px; gap: 10px; }
+html.size-sm .dep-countdown { width: 48px; }
+html.size-sm .dep-mins { font-size: 1.35rem; }
+html.size-sm .dep-dest { font-size: 0.9rem; }
+html.size-sm .journey { padding: 7px 10px; gap: 10px; }
+html.size-sm .dep-col { min-width: 68px; }
+html.size-sm .dep-min { font-size: 1.3rem; }
+html.size-sm .departure { padding: 7px 10px; }
+html.size-sm .info-msg { padding: 16px 12px; }
+
+/* Extra small: only the rows, no top bar. */
+html.size-xs #topbar { display: none; }
+html.size-xs .dep-time,
+html.size-xs .journey-meta,
+html.size-xs .arr-label,
+html.size-xs .dep-state { display: none; }
+html.size-xs .dep-row,
+html.size-xs .journey,
+html.size-xs .departure { padding: 4px 8px; }
+
+/* Narrow: the map gets the whole width. */
+html.narrow #departures-panel { display: none; }
+
+/* ── Kiosk: a wall tablet or a screen ──────────────────────────────────────── */
+html.kiosk {
+  /* Scales every rem with the screen: ~16 px on a phone, ~42 px on a 1080p TV. */
+  font-size: calc(clamp(13px, min(2.4vw, 4.2vh), 44px) * var(--display-scale, 1));
+}
+html.kiosk body { font-size: 1rem; user-select: none; -webkit-user-select: none; }
+html.kiosk body,
+html.kiosk #topbar,
+html.kiosk .dep-row,
+html.kiosk .journey { cursor: default; }
+html.kiosk.idle,
+html.kiosk.idle * { cursor: none !important; }
+html.kiosk ::-webkit-scrollbar { display: none; }
+html.kiosk * { scrollbar-width: none; }
+
+html.kiosk .topbar-btn,
+html.kiosk .setup-btn,
+html.kiosk #toggle-buses,
+html.kiosk #toggle-all-buses,
+html.kiosk #panel-toggle,
+html.kiosk #refresh-dot,
+html.kiosk #statusbar { display: none !important; }
+html.kiosk .dep-row:hover { background: none; }
+
+/* Pages set these in px; make them follow the screen. */
+html.kiosk #topbar { padding: 0.55rem 0.9rem; }
+html.kiosk .dep-row { padding: 0.55rem 0.9rem; gap: 0.75rem; }
+html.kiosk .dep-countdown { width: 3.8rem; }
+html.kiosk .journey { padding: 0.6rem 0.9rem; gap: 0.75rem; }
+html.kiosk .dep-col { min-width: 5.6rem; }
+html.kiosk .departure { padding: 0.6rem 0.9rem; }
+html.kiosk #departures-panel { width: 17rem; }
+html.kiosk.narrow #departures-panel { display: none; }
+html.kiosk .dep-badge { min-width: 2.9rem; }
+html.size-sm .dep-badge { min-width: 40px; }

@@ -285,6 +285,18 @@
     .copy-btn:hover { background: #353850; }
     .copy-btn.copied { background: #166534; border-color: #22c55e; }
 
+    .more-links { margin: -4px 14px 12px; }
+    .more-links summary {
+      font-size: 0.75rem;
+      color: #8b8fa8;
+      cursor: pointer;
+      padding: 2px 0 6px;
+    }
+    .more-links summary:hover { color: #e8eaf0; }
+    .more-links .share-row { margin: 0 0 6px; }
+    .more-links .share-label { width: 52px; }
+    .more-hint { font-size: 0.72rem; color: #6b6f88; line-height: 1.45; margin: 2px 2px 4px; }
+
     .card-actions {
       border-top: 1px solid #23263a;
       display: flex;
@@ -547,6 +559,16 @@ aspect_ratio: 75%</pre>
       Öppnar du Home Assistant via <code>https</code> måste även den här appen nås via <code>https</code>,
       annars blockerar webbläsaren kortet.
     </div>
+    <div class="ha-note">
+      <b>Väggplatta i helskärm:</b> använd vyns <b>Kiosk</b>-länk (<code>?kiosk=1</code>). Texten växer med skärmen,
+      knappar och scroll försvinner och ett tryck växlar till helskärm. Välj <b>Lägg till på hemskärmen</b> i
+      webbläsaren så öppnas vyn utan adressfält.
+    </div>
+    <div class="ha-note">
+      <b>ESP-skärm (Tessera / ESP Screens):</b> lägg till vyns <b>Bild</b>-länk som en <i>Generic Camera</i> i Home Assistant
+      och sätt kameran som ruta med <i>Live picture</i>. Skärmar utan bildstöd kan visa <b>Sensor</b>-länken via en REST-sensor.
+      Se <code>docs/esp-screens.md</code> i repot.
+    </div>
     <button class="dialog-close" onclick="closeDialog('ha-overlay')">Stäng</button>
   </div>
 </div>
@@ -628,6 +650,17 @@ aspect_ratio: 75%</pre>
           <span class="share-url" title="${esc(share)}">${esc(share.replace(/^https?:\/\//, ''))}</span>
           <button class="copy-btn" onclick="copyLink(this, '${esc(share)}')">Kopiera</button>
         </div>
+        <details class="more-links">
+          <summary>Fler länkar: helskärm och ESP-skärmar</summary>
+          ${moreLinks(f).map(l => `<div class="share-row">
+            <span class="share-label">${l.label}</span>
+            <span class="share-url extra-url" title="${esc(l.url)}">${esc(l.url.slice(location.origin.length))}</span>
+            <button class="copy-btn" onclick="copyLink(this, '${esc(l.url)}')">Kopiera</button>
+          </div>`).join('')}
+          <div class="more-hint"><b>Kiosk</b>: helskärm för väggplatta, utan knappar och scroll.
+            <b>Bild</b>: tavlan som bild, för en kamera-ruta på en ESP-skärm (Generic Camera i Home Assistant).
+            <b>Sensor</b>: JSON för en REST-sensor. <button class="link-btn" onclick="openDialog('ha-overlay')">Visa hur</button></div>
+        </details>
         <div class="card-actions">
           <a class="card-action primary" href="${esc(Favs.viewUrl(f))}">Öppna</a>
           <a class="card-action" href="${esc(Favs.editUrl(f))}">Ändra</a>
@@ -647,6 +680,17 @@ aspect_ratio: 75%</pre>
   }
 
   // ── Copy (works on plain http too, where navigator.clipboard is missing) ──
+  // Extra links per view: kiosk page, board picture and sensor JSON.
+  function moreLinks(f) {
+    const share = Favs.shareUrl(f);
+    const id = encodeURIComponent(f.id);
+    return [
+      { label: 'Kiosk', url: `${share}?kiosk=1` },
+      { label: 'Bild', url: `${location.origin}/v/${id}/image.png?w=480&h=320` },
+      { label: 'Sensor', url: `${location.origin}/api/views/${id}/state` },
+    ];
+  }
+
   async function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);

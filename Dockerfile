@@ -13,7 +13,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY server.js views-store.js ./
+COPY server.js views-store.js screen.js ./
 COPY public ./public
 
 # Run as the image's built-in non-root "node" user. The data folder holds the
