@@ -15,6 +15,7 @@ const SITE_ID          = process.env.SITE_ID || '9192';
 const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
+const CARTO_API_KEY          = process.env.CARTO_API_KEY || '';
 const SL_JP_BASE = 'https://journeyplanner.integration.sl.se/v2';
 
 // SL site IDs (e.g. 9192) → Journey Planner global stop ID (e.g. 9091001000009192)
@@ -321,7 +322,9 @@ function ptToSegDist(lat, lon, lat1, lon1, lat2, lon2) {
 
 function isNearRoute(lat, lon, lineRef = LINE_DESIGNATION, maxMeters = 120) {
   const cached = routeCache.get(lineRef);
-  if (!cached) return true; // no shape yet, let everything through
+  // No shape (static GTFS missing or still loading): we can't tell which line a
+  // vehicle is on, so match nothing rather than showing every vehicle in the region.
+  if (!cached) return false;
   for (const seg of cached.segments) {
     for (let i = 0; i < seg.length - 1; i++) {
       if (ptToSegDist(lat, lon, seg[i][0], seg[i][1], seg[i+1][0], seg[i+1][1]) < maxMeters) {
@@ -424,6 +427,7 @@ app.get('/api/config', (req, res) => {
     routePointCount: routeCache.get(line)?.points?.length ?? 0,
     directionCode,   // SL API direction (1 or 2) — for departure filtering
     directionId,     // GTFS direction (0 or 1) — for vehicle filtering (env only)
+    cartoApiKey: CARTO_API_KEY,
   });
 });
 
