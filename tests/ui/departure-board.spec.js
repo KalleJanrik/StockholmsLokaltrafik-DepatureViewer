@@ -1,5 +1,8 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { clearViews } = require('./helpers');
+
+test.beforeEach(async ({ request }) => { await clearViews(request); });
 
 const MOCK_DEPARTURES = [
   {
@@ -115,7 +118,7 @@ test('hub rename: clicking pencil shows input and saves new name', async ({ page
   await expect(input).toBeHidden();
   await expect(page.locator('.card-name')).toHaveText('Nytt namn');
 
-  // Reload and confirm the new name is persisted in localStorage
+  // Reload and confirm the new name is saved on the server
   await page.reload();
   await expect(page.locator('.card-name')).toHaveText('Nytt namn');
 });

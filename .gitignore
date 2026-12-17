@@ -146,3 +146,5 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+# Saved views written by the UI tests
+test-results/ui-data/

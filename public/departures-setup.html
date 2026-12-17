@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Avgangstavla - Installning</title>
+  <title>Ny avgångstavla · SL Viewer</title>
   <script src="/favorites.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -25,6 +25,11 @@
       flex-shrink: 0;
     }
     #topbar-title { flex: 1; font-size: 1rem; font-weight: 700; color: #fff; }
+    .topbar-sub { display: block; font-size: 0.78rem; font-weight: 400; color: #8b8fa8; margin-top: 2px; }
+    .back-text { color: #8b8fa8; text-decoration: none; font-size: 0.85rem; flex-shrink: 0; order: 2; }
+    .back-text:hover { color: #e8eaf0; }
+    .save-hint { font-size: 0.82rem; color: #8b8fa8; line-height: 1.45; margin: 0 0 12px; }
+    .save-hint b { color: #c8cce0; }
     .topbar-btn {
       display: flex; align-items: center; justify-content: center;
       width: 30px; height: 30px;
@@ -133,22 +138,23 @@
 <body>
 
 <div id="topbar">
-  <div id="topbar-title">Avgangstavla - Installning</div>
-  <a href="/hub.html" class="topbar-btn" title="Tillbaka till hub">&#x229e;</a>
+  <a href="/hub.html" class="back-text">← Mina vyer</a>
+  <div id="topbar-title"><span id="page-title">Ny avgångstavla</span>
+    <span class="topbar-sub">Nästa avgångar från en hållplats, som skyltarna på stationen.</span></div>
 </div>
 
 <main>
 
   <!-- Step 1: Stop search -->
   <div>
-    <div class="step-label">Steg 1 - Valj hallplats</div>
+    <div class="step-label">Steg 1 · Välj hållplats</div>
     <div class="card">
       <div class="card-body">
         <div class="search-row">
           <input type="text" id="stop-search" class="search-input"
-                 placeholder="Sok hallplats... t.ex. Tekniska hogskolan"
+                 placeholder="Sök hållplats, t.ex. Tekniska högskolan"
                  autocomplete="off" />
-          <button class="search-btn" onclick="doSearch()">Sok</button>
+          <button class="search-btn" onclick="doSearch()">Sök</button>
         </div>
         <div class="results-list" id="results-list"></div>
         <div class="selected-chip" id="selected-chip">
@@ -161,7 +167,7 @@
 
   <!-- Step 2: Line picker -->
   <div id="card-line">
-    <div class="step-label">Steg 2 - Valj linje (valfritt)</div>
+    <div class="step-label">Steg 2 · Välj linje (valfritt)</div>
     <div class="card">
       <div class="card-body">
         <div class="line-grid" id="line-grid"></div>
@@ -174,7 +180,7 @@
 
   <!-- Step 3: Direction picker -->
   <div id="card-dir">
-    <div class="step-label">Steg 3 - Valj riktning (valfritt)</div>
+    <div class="step-label">Steg 3 · Välj riktning (valfritt)</div>
     <div class="card">
       <div class="card-body">
         <div class="dir-grid" id="dir-grid"></div>
@@ -184,15 +190,16 @@
 
   <!-- Step 4: Save -->
   <div id="output-card">
-    <div class="step-label" id="save-step-label">Steg 3 - Spara</div>
+    <div class="step-label" id="save-step-label">Steg 3 · Spara</div>
     <div class="card">
       <div class="card-body">
         <div class="name-row">
-          <input type="text" id="fav-name" class="name-input" placeholder="Namn pa vyn (valfritt)" />
+          <input type="text" id="fav-name" class="name-input" placeholder="Namn på vyn (valfritt)" />
         </div>
+        <div class="save-hint">När du sparar hamnar vyn i <b>Mina vyer</b> och får en fast länk som du kan lägga in i Home Assistant.</div>
         <div class="action-row">
-          <button class="btn-primary" id="save-btn" onclick="saveToHub()">+ Spara till hub</button>
-          <a href="#" id="open-link" class="btn-ghost">Oppna utan att spara</a>
+          <button class="btn-primary" id="save-btn" onclick="saveToHub()">＋ Spara vyn</button>
+          <a href="#" id="open-link" class="btn-ghost">Förhandsgranska utan att spara</a>
         </div>
       </div>
     </div>
@@ -211,11 +218,12 @@
   let stopInfoLines    = [];    // cached from /api/stop-info
 
   // Pre-fill from favId (edit mode)
+  Favs.ready.then(() => {
   if (favId) {
     const fav = Favs.get(favId);
     if (fav && fav.type === 'departures') {
       document.getElementById('fav-name').value = fav.name || '';
-      document.getElementById('save-btn').textContent = 'Uppdatera';
+      document.getElementById('save-btn').textContent = '✓ Uppdatera vyn';
       (async () => {
         await selectStop(fav.siteId, fav.stopName || fav.siteId);
         const savedLine = fav.line || '';
@@ -229,7 +237,7 @@
             if (lineInfo && lineInfo.directions && lineInfo.directions.length > 0) {
               renderDirPicker(lineInfo.directions);
               document.getElementById('card-dir').style.display = 'block';
-              document.getElementById('save-step-label').textContent = 'Steg 4 - Spara';
+              document.getElementById('save-step-label').textContent = 'Steg 4 · Spara';
               selectedDirCode = savedDir;
               if (savedDir != null) {
                 const dirBtn = document.querySelector('#dir-grid .dir-btn[data-dir-code="' + savedDir + '"]');
@@ -264,7 +272,7 @@
               if (lineInfo && lineInfo.directions && lineInfo.directions.length > 0) {
                 renderDirPicker(lineInfo.directions);
                 document.getElementById('card-dir').style.display = 'block';
-                document.getElementById('save-step-label').textContent = 'Steg 4 - Spara';
+                document.getElementById('save-step-label').textContent = 'Steg 4 · Spara';
                 if (pDir) {
                   selectedDirCode = parseInt(pDir, 10);
                   const dirBtn = document.querySelector('#dir-grid .dir-btn[data-dir-code="' + pDir + '"]');
@@ -277,6 +285,7 @@
         }).catch(() => {});
     }
   }
+  });
 
   // ── Search ───────────────────────────────────────────────────────────────────
   let searchTimeout = null;
@@ -332,7 +341,7 @@
 
     document.getElementById('card-dir').style.display    = 'none';
     document.getElementById('output-card').style.display = 'none';
-    document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+    document.getElementById('save-step-label').textContent = 'Steg 3 · Spara';
 
     document.getElementById('card-line').style.display = 'block';
     document.getElementById('line-grid').innerHTML =
@@ -358,7 +367,7 @@
     document.getElementById('card-dir').style.display     = 'none';
     document.getElementById('output-card').style.display  = 'none';
     document.getElementById('stop-search').value = '';
-    document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+    document.getElementById('save-step-label').textContent = 'Steg 3 · Spara';
   }
 
   // ── Line picker ──────────────────────────────────────────────────────────────
@@ -383,7 +392,7 @@
       selectedLine = '';
       selectedDirCode = null;
       document.getElementById('card-dir').style.display = 'none';
-      document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+      document.getElementById('save-step-label').textContent = 'Steg 3 · Spara';
       updateOutputCard();
       return;
     }
@@ -396,11 +405,11 @@
     if (lineInfo && lineInfo.directions && lineInfo.directions.length > 0) {
       renderDirPicker(lineInfo.directions);
       document.getElementById('card-dir').style.display = 'block';
-      document.getElementById('save-step-label').textContent = 'Steg 4 - Spara';
+      document.getElementById('save-step-label').textContent = 'Steg 4 · Spara';
       document.getElementById('output-card').style.display = 'none';
     } else {
       document.getElementById('card-dir').style.display = 'none';
-      document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+      document.getElementById('save-step-label').textContent = 'Steg 3 · Spara';
       updateOutputCard();
     }
   }
@@ -410,7 +419,7 @@
     selectedLine = '';
     selectedDirCode = null;
     document.getElementById('card-dir').style.display = 'none';
-    document.getElementById('save-step-label').textContent = 'Steg 3 - Spara';
+    document.getElementById('save-step-label').textContent = 'Steg 3 · Spara';
     updateOutputCard();
   }
 
@@ -421,7 +430,7 @@
       '<button class="dir-btn" data-dir-code="' + esc(d.directionCode) + '" onclick="selectDir(' + d.directionCode + ', this)">' + esc(d.destination || 'Riktning ' + d.directionCode) + '</button>'
     ).join('');
     const both =
-      '<button class="dir-btn" data-dir-code="0" onclick="selectDir(null, this)">Bada riktningarna</button>';
+      '<button class="dir-btn" data-dir-code="0" onclick="selectDir(null, this)">Båda riktningarna</button>';
     grid.innerHTML = dirBtns + both;
   }
 
@@ -449,7 +458,7 @@
     if (!nameInput.value.trim()) {
       let hint = selectedStopName;
       if (selectedLine) {
-        hint += ' - Linje ' + selectedLine;
+        hint += ' · linje ' + selectedLine;
         if (selectedDirCode) {
           const lineInfo = stopInfoLines.find(l => l.designation === selectedLine);
           const dir = lineInfo && lineInfo.directions.find(d => d.directionCode == selectedDirCode);
@@ -461,8 +470,8 @@
   }
 
   // ── Save ─────────────────────────────────────────────────────────────────────
-  function saveToHub() {
-    if (!selectedSiteId) { alert('Valj en hallplats forst.'); return; }
+  async function saveToHub() {
+    if (!selectedSiteId) { alert('Välj en hållplats först.'); return; }
     const customName = document.getElementById('fav-name').value.trim();
     const favData = {
       type:          'departures',
@@ -471,15 +480,34 @@
       line:          selectedLine || null,
       directionCode: selectedDirCode,
     };
-    if (customName) favData.name = customName;
+    // Use the suggested name (the placeholder) when none is typed, so the hub shows what was picked.
+    favData.name = customName || document.getElementById('fav-name').placeholder || undefined;
+    if (selectedLine && selectedDirCode != null) {
+      const lineInfo = stopInfoLines.find(l => l.designation === selectedLine);
+      const dir = lineInfo && lineInfo.directions.find(d => d.directionCode == selectedDirCode);
+      favData.directionLabel = dir ? dir.destination : null;
+    } else {
+      favData.directionLabel = null;
+    }
 
-    if (favId) {
+    let id = favId;
+    if (favId && Favs.get(favId)) {
       Favs.update(favId, favData);
     } else {
-      Favs.add(favData);
+      id = Favs.add(favData);
     }
-    location.href = '/hub.html';
+    try {
+      await Favs.flush();
+    } catch (e) {
+      alert('Kunde inte spara: ' + e.message);
+      return;
+    }
+    location.href = '/hub.html?saved=' + encodeURIComponent(id);
   }
+
+  if (favId) Favs.ready.then(() => {
+    if (Favs.get(favId)) { document.getElementById('page-title').textContent = 'Ändra avgångstavla'; document.title = 'Ändra avgångstavla · SL Viewer'; }
+  });
 
   function esc(s) {
     return String(s || '')

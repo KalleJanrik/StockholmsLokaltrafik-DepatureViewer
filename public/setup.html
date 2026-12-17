@@ -340,6 +340,8 @@
 
     /* ── Output ── */
     #output-card { display: none; }
+    .save-hint { font-size: 0.82rem; color: #8b8fa8; line-height: 1.45; margin: 10px 0 4px; }
+    .save-hint b { color: #c8cce0; }
 
     /* Name field */
     .name-label {
@@ -482,10 +484,10 @@
 
 <header>
   <div class="header-top">
-    <h1>SL Bus Tracker</h1>
-    <a href="/hub.html" id="back-link" class="back-link">← Hub</a>
+    <h1 id="page-title">Ny live-karta</h1>
+    <a href="/hub.html" id="back-link" class="back-link">← Mina vyer</a>
   </div>
-  <p>Välj hållplats, linje och riktning</p>
+  <p>Välj hållplats, linjer och riktning. Kartan visar var bussarna är just nu.</p>
 </header>
 
 <!-- Step 1: Search stop -->
@@ -560,18 +562,18 @@
     <span class="card-label">Klar</span>
   </div>
   <div class="card-body">
-    <div class="name-label">Namn i hubben</div>
+    <div class="name-label">Namn på vyn</div>
     <input id="fav-name" type="text" placeholder="T.ex. Hemma, Jobbet…" />
+    <div class="save-hint">När du sparar hamnar vyn i <b>Mina vyer</b> och får en fast länk som du kan lägga in i Home Assistant.</div>
 
-    <button class="save-hub-btn" id="save-hub-btn" onclick="saveToHub()">＋ Spara till hub</button>
-    <button class="open-only-link" id="open-only-link" onclick="openWithoutSaving()">Öppna utan att spara →</button>
+    <button class="save-hub-btn" id="save-hub-btn" onclick="saveToHub()">＋ Spara vyn</button>
+    <button class="open-only-link" id="open-only-link" onclick="openWithoutSaving()">Förhandsgranska utan att spara →</button>
 
-    <div class="output-label">URL — kopiera till Home Assistant eller delningslänk</div>
-    <div class="url-block" id="url-block"></div>
-    <button class="copy-btn" onclick="copyText('url-block', this)">Kopiera URL</button>
-
-    <button id="dev-toggle" onclick="toggleDev()">Serverkonfiguration (.env) ▾</button>
+    <button id="dev-toggle" onclick="toggleDev()">Avancerat ▾</button>
     <div id="dev-section">
+      <div class="output-label">Direktlänk med inställningarna i adressen (följer inte med om du ändrar vyn senare)</div>
+      <div class="url-block" id="url-block"></div>
+      <button class="copy-btn" onclick="copyText('url-block', this)">Kopiera länk</button>
       <div class="output-label">Klistra in i .env och starta om servern</div>
       <div class="code-block" id="env-block"></div>
       <button class="copy-btn" onclick="copyText('env-block', this)">Kopiera .env</button>
@@ -1057,7 +1059,7 @@
     // Update save button label (editing vs. new)
     const saveBtn = document.getElementById('save-hub-btn');
     const isEditing = !!((_favId) && (() => { try { return Favs.get(_favId); } catch(_){} })());
-    saveBtn.textContent = isEditing ? '✓ Uppdatera i hub' : '＋ Spara till hub';
+    saveBtn.textContent = isEditing ? '✓ Uppdatera vyn' : '＋ Spara vyn';
     saveBtn.classList.toggle('update', isEditing);
   }
 
@@ -1065,7 +1067,7 @@
     const sec = document.getElementById('dev-section');
     const btn = document.getElementById('dev-toggle');
     const open = sec.classList.toggle('open');
-    btn.textContent = open ? 'Serverkonfiguration (.env) ▴' : 'Serverkonfiguration (.env) ▾';
+    btn.textContent = open ? 'Avancerat ▴' : 'Avancerat ▾';
   }
 
   // ── Copy helper ───────────────────────────────────────────────────────────
@@ -1080,7 +1082,7 @@
   }
 
   // ── Hub actions ───────────────────────────────────────────────────────────
-  function saveToHub() {
+  async function saveToHub() {
     if (!selectedStop) { alert('Välj en hållplats först.'); return; }
 
     const siteId   = selectedStop.id;
@@ -1106,17 +1108,19 @@
       directionCode: selectedDirCode, directionLabel: dirLabel,
     };
 
+    let id = _favId;
     try {
       if (_favId && Favs.get(_favId)) {
         Favs.update(_favId, fav);
       } else {
-        Favs.add(fav);
+        id = Favs.add(fav);
       }
+      await Favs.flush();
     } catch (e) {
       alert('Kunde inte spara: ' + e.message);
       return;
     }
-    location.href = '/hub.html';
+    location.href = '/hub.html?saved=' + encodeURIComponent(id);
   }
 
   function openWithoutSaving() {
@@ -1125,6 +1129,7 @@
 
   // ── Pre-fill from favId or URL params ─────────────────────────────────────
   async function prefillFromParams() {
+    await Favs.ready;
     let siteId  = _up.get('siteId');
     let line    = _up.get('line');
     let rawDir  = _up.get('directionCode');
@@ -1176,6 +1181,13 @@
   }
 
   prefillFromParams();
+  // Title says whether we're creating or changing a view.
+  if (new URLSearchParams(location.search).get('favId')) {
+    Favs.ready.then(() => {
+      const id = new URLSearchParams(location.search).get('favId');
+      if (Favs.get(id)) { document.getElementById('page-title').textContent = 'Ändra live-karta'; document.title = 'Ändra live-karta · SL Viewer'; }
+    });
+  }
 </script>
 </body>
 </html>

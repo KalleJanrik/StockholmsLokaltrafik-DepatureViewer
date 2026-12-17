@@ -1,5 +1,8 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { clearViews } = require('./helpers');
+
+test.beforeEach(async ({ request }) => { await clearViews(request); });
 
 // ── Shared mock fixtures ───────────────────────────────────────────────────────
 
@@ -60,6 +63,10 @@ test('output card appears after picking stop → line → direction', async ({ p
   // Output card must be visible (the other display:'' CSS bug)
   await expect(page.locator('#output-card')).toBeVisible();
   await expect(page.locator('#save-hub-btn')).toBeVisible();
+
+  // The raw URL lives under "Avancerat"; saving (and the hub's /v/ link) is the main path.
+  await expect(page.locator('#url-block')).toBeHidden();
+  await page.click('#dev-toggle');
   await expect(page.locator('#url-block')).toBeVisible();
 
   // URL block should contain the stop and line

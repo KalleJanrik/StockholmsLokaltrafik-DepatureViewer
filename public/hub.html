@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SL Viewer</title>
+  <title>SL Viewer · Mina vyer</title>
   <script src="/favorites.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -14,6 +14,9 @@
       font-family: 'Segoe UI', system-ui, sans-serif;
       min-height: 100vh;
     }
+
+    a { color: inherit; }
+    button { font-family: inherit; }
 
     /* ── Header ─────────────────────────────────────────────────────────── */
     header {
@@ -29,79 +32,119 @@
       z-index: 10;
     }
 
-    .logo {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-
     .logo-title {
       font-size: 1.1rem;
       font-weight: 800;
       color: #fff;
       letter-spacing: -0.03em;
     }
-
     .logo-sub {
-      font-size: 0.72rem;
-      color: #45485e;
-      font-weight: 400;
+      font-size: 0.78rem;
+      color: #8b8fa8;
+      margin-top: 2px;
     }
 
     .add-btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 16px;
+      padding: 9px 16px;
       background: #1877c8;
       border: none;
       border-radius: 8px;
       color: #fff;
-      font-size: 0.88rem;
+      font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
-      font-family: inherit;
       transition: background 0.15s;
       flex-shrink: 0;
     }
     .add-btn:hover { background: #1b88e0; }
 
-    /* ── Main content ────────────────────────────────────────────────────── */
+    /* ── Main ───────────────────────────────────────────────────────────── */
     main {
-      max-width: 900px;
+      max-width: 960px;
       margin: 0 auto;
-      padding: 24px 16px 60px;
+      padding: 20px 16px 60px;
     }
 
-    /* ── Section header ──────────────────────────────────────────────────── */
+    /* ── Banners ────────────────────────────────────────────────────────── */
+    .banner {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      line-height: 1.45;
+      margin-bottom: 16px;
+    }
+    .banner.show { display: flex; }
+    .banner.ok    { background: rgba(74,222,128,0.1);  border: 1px solid rgba(74,222,128,0.35); color: #bbf7d0; }
+    .banner.warn  { background: rgba(250,204,21,0.08); border: 1px solid rgba(250,204,21,0.35); color: #fde68a; }
+    .banner.error { background: rgba(240,74,74,0.1);   border: 1px solid rgba(240,74,74,0.4);   color: #fecaca; }
+    .banner .close {
+      margin-left: auto; background: none; border: none; color: inherit;
+      opacity: 0.7; cursor: pointer; font-size: 1.1rem; line-height: 1;
+    }
+
+    /* ── How-it-works strip ─────────────────────────────────────────────── */
+    #howto {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .howto-step {
+      background: #151824;
+      border: 1px solid #23263a;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+      color: #a3a7bf;
+      line-height: 1.45;
+    }
+    .howto-step b {
+      display: block;
+      color: #e8eaf0;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .howto-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #1877c8; color: #fff; font-size: 0.72rem; font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .link-btn {
+      background: none; border: none; color: #60a5fa; cursor: pointer;
+      font-size: inherit; padding: 0; text-decoration: underline;
+    }
+    @media (max-width: 640px) { #howto { grid-template-columns: 1fr; } }
+
+    /* ── Section header ─────────────────────────────────────────────────── */
     .section-header {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
-
     .section-title {
-      font-size: 0.7rem;
+      font-size: 0.72rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.1em;
-      color: #45485e;
+      color: #8b8fa8;
     }
+    .fav-count { font-size: 0.75rem; color: #6b6f88; }
 
-    .fav-count {
-      font-size: 0.7rem;
-      color: #45485e;
-    }
-
-    /* ── Favorites grid ──────────────────────────────────────────────────── */
+    /* ── Grid + cards ───────────────────────────────────────────────────── */
     #fav-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
       gap: 12px;
     }
 
-    /* ── Favorite card ───────────────────────────────────────────────────── */
     .fav-card {
       background: #1a1d27;
       border: 1px solid #2a2d3a;
@@ -109,436 +152,532 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition: border-color 0.15s;
+      transition: border-color 0.15s, box-shadow 0.3s;
     }
     .fav-card:hover { border-color: #3a3e54; }
+    .fav-card.just-saved {
+      border-color: #4ade80;
+      box-shadow: 0 0 0 3px rgba(74,222,128,0.18);
+    }
 
     .card-top {
-      padding: 14px 14px 10px;
+      padding: 14px 12px 8px 14px;
       display: flex;
-      align-items: flex-start;
-      gap: 10px;
+      align-items: center;
+      gap: 8px;
     }
 
     .type-badge {
-      font-size: 0.6rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.68rem;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.02em;
       padding: 3px 8px;
-      border-radius: 4px;
+      border-radius: 999px;
       flex-shrink: 0;
-      margin-top: 2px;
     }
-    .type-badge.map        { background: rgba(24,119,200,0.2); color: #60a5fa; }
-    .type-badge.journey    { background: rgba(99,102,241,0.2); color: #a78bfa; }
+    .type-badge.map        { background: rgba(24,119,200,0.2);  color: #60a5fa; }
+    .type-badge.journey    { background: rgba(99,102,241,0.2);  color: #a78bfa; }
     .type-badge.departures { background: rgba(74,222,128,0.15); color: #4ade80; }
 
-    .card-name-wrap {
-      flex: 1;
+    .icon-btn {
+      background: none;
+      border: none;
+      color: #6b6f88;
+      cursor: pointer;
+      font-size: 0.95rem;
+      line-height: 1;
+      padding: 5px 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      transition: color 0.15s, background 0.15s;
+    }
+    .icon-btn:hover { color: #e8eaf0; background: #22253a; }
+    .delete-btn { margin-left: auto; }
+    .delete-btn:hover { color: #f87171; }
+
+    .card-name-row {
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
       min-width: 0;
     }
+    .card-name-wrap { flex: 1; min-width: 0; }
 
     .card-name {
-      font-size: 1rem;
+      font-size: 1.05rem;
       font-weight: 700;
       color: #fff;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      cursor: text;
-      line-height: 1.3;
+      line-height: 1.35;
     }
-
     .card-name-input {
       font-size: 1rem;
       font-weight: 700;
       color: #fff;
       background: #0f1117;
       border: 1px solid #1877c8;
-      border-radius: 5px;
-      padding: 2px 6px;
+      border-radius: 6px;
+      padding: 3px 7px;
       width: 100%;
-      font-family: inherit;
       outline: none;
       display: none;
     }
 
-    .rename-btn {
-      background: none;
-      border: none;
-      color: #3a3e54;
-      cursor: pointer;
-      font-size: 0.8rem;
-      padding: 2px 4px;
-      line-height: 1;
-      margin-left: 4px;
-      transition: color 0.15s;
-      flex-shrink: 0;
-    }
-    .rename-btn:hover { color: #8b8fa8; }
-
-    .delete-btn {
-      background: none;
-      border: none;
-      color: #3a3e54;
-      cursor: pointer;
-      font-size: 1rem;
-      line-height: 1;
-      padding: 2px 4px;
-      margin-left: auto;
-      flex-shrink: 0;
-      transition: color 0.15s;
-    }
-    .delete-btn:hover { color: #f04a4a; }
-
-    /* ── Card info ───────────────────────────────────────────────────────── */
     .card-info {
-      padding: 0 14px 14px;
+      padding: 4px 14px 12px;
       flex: 1;
     }
-
     .info-line {
-      font-size: 0.82rem;
-      color: #6b6f88;
+      font-size: 0.84rem;
+      color: #8b8fa8;
       line-height: 1.5;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
-    .info-line strong {
-      color: #c8cce0;
-      font-weight: 600;
+    .share-row {
+      margin: 0 14px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #0f1117;
+      border: 1px solid #23263a;
+      border-radius: 8px;
+      padding: 6px 6px 6px 10px;
     }
+    .share-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: #6b6f88;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+    }
+    .share-url {
+      flex: 1;
+      min-width: 0;
+      font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      font-size: 0.78rem;
+      color: #c8cce0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .copy-btn {
+      background: #2a2d3a;
+      border: 1px solid #3a3e54;
+      color: #e8eaf0;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .copy-btn:hover { background: #353850; }
+    .copy-btn.copied { background: #166534; border-color: #22c55e; }
 
-    /* ── Card actions ────────────────────────────────────────────────────── */
     .card-actions {
-      border-top: 1px solid #1e2130;
+      border-top: 1px solid #23263a;
       display: flex;
     }
-
     .card-action {
       flex: 1;
-      padding: 10px 0;
-      background: none;
-      border: none;
-      color: #6b6f88;
-      font-size: 0.8rem;
+      padding: 11px 0;
+      color: #a3a7bf;
+      font-size: 0.84rem;
       font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
       text-align: center;
       text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
+      border-right: 1px solid #23263a;
       transition: background 0.12s, color 0.12s;
-      border-right: 1px solid #1e2130;
     }
     .card-action:last-child { border-right: none; }
-    .card-action:hover { background: #22253a; color: #e8eaf0; }
+    .card-action:hover { background: #22253a; color: #fff; }
     .card-action.primary { color: #60a5fa; }
-    .card-action.primary:hover { background: rgba(24,119,200,0.1); color: #93c5fd; }
+    .card-action.primary:hover { background: rgba(24,119,200,0.12); color: #93c5fd; }
 
-    /* ── Empty state ─────────────────────────────────────────────────────── */
+    /* ── Loading / empty ────────────────────────────────────────────────── */
+    #loading { color: #6b6f88; font-size: 0.9rem; padding: 40px 0; text-align: center; }
+
     #empty-state {
       display: none;
       text-align: center;
-      padding: 60px 20px;
+      padding: 48px 20px;
+      background: #151824;
+      border: 1px dashed #2a2d3a;
+      border-radius: 14px;
     }
-
-    .empty-icon {
-      font-size: 3rem;
-      margin-bottom: 16px;
-      opacity: 0.3;
-    }
-
-    .empty-title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      color: #6b6f88;
-      margin-bottom: 6px;
-    }
-
+    .empty-icon { font-size: 2.6rem; margin-bottom: 12px; }
+    .empty-title { font-size: 1.1rem; font-weight: 700; color: #e8eaf0; margin-bottom: 6px; }
     .empty-desc {
-      font-size: 0.85rem;
-      color: #45485e;
-      margin-bottom: 24px;
+      font-size: 0.88rem;
+      color: #8b8fa8;
+      margin: 0 auto 22px;
       line-height: 1.5;
+      max-width: 420px;
     }
 
-    /* ── New view drawer ─────────────────────────────────────────────────── */
-    #new-overlay {
+    /* ── Overlays (new view, HA help, delete) ───────────────────────────── */
+    .overlay {
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.5);
+      background: rgba(0,0,0,0.55);
       backdrop-filter: blur(2px);
       z-index: 100;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
+      padding: 16px;
     }
-    #new-overlay.open { display: flex; }
+    .overlay.open { display: flex; }
 
-    #new-drawer {
+    .dialog {
       background: #1a1d27;
       border: 1px solid #2a2d3a;
-      border-radius: 16px 16px 0 0;
+      border-radius: 14px;
       width: 100%;
-      max-width: 500px;
-      padding: 20px 20px 32px;
-      animation: slideUp 0.2s ease;
+      max-width: 520px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      padding: 20px;
+      animation: pop 0.15s ease;
+    }
+    @keyframes pop {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to   { opacity: 1; transform: none; }
     }
 
-    @keyframes slideUp {
-      from { transform: translateY(40px); opacity: 0; }
-      to   { transform: translateY(0);    opacity: 1; }
-    }
+    .dialog-title { font-size: 1.05rem; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    .dialog-sub   { font-size: 0.85rem; color: #8b8fa8; margin-bottom: 16px; line-height: 1.45; }
 
-    .drawer-title {
-      font-size: 1rem;
-      font-weight: 700;
-      color: #fff;
-      margin-bottom: 16px;
-    }
-
-    .drawer-options {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .drawer-option {
+    .type-options { display: flex; flex-direction: column; gap: 10px; }
+    .type-option {
       display: flex;
       align-items: center;
       gap: 14px;
-      padding: 16px;
+      padding: 14px 16px;
       background: #0f1117;
       border: 1px solid #2a2d3a;
       border-radius: 10px;
       color: #e8eaf0;
       text-decoration: none;
-      cursor: pointer;
       transition: border-color 0.15s, background 0.15s;
     }
-    .drawer-option:hover { border-color: #3a3e54; background: #131520; }
+    .type-option:hover { border-color: #1877c8; background: #131726; }
+    .type-icon { font-size: 1.6rem; flex-shrink: 0; width: 34px; text-align: center; }
+    .opt-title { font-size: 0.98rem; font-weight: 700; margin-bottom: 2px; }
+    .opt-desc  { font-size: 0.82rem; color: #8b8fa8; line-height: 1.4; }
+    .opt-best  { font-size: 0.75rem; color: #6b6f88; margin-top: 3px; }
 
-    .drawer-option-icon { font-size: 1.5rem; flex-shrink: 0; }
-
-    .drawer-option-text .opt-title {
-      font-size: 0.95rem;
-      font-weight: 700;
-      margin-bottom: 2px;
-    }
-
-    .drawer-option-text .opt-desc {
-      font-size: 0.78rem;
-      color: #6b6f88;
-      line-height: 1.4;
-    }
-
-    .drawer-cancel {
-      margin-top: 12px;
+    .dialog-close {
+      margin-top: 14px;
       display: block;
       width: 100%;
       padding: 10px;
-      background: none;
-      border: none;
-      color: #45485e;
-      font-size: 0.88rem;
-      font-family: inherit;
-      cursor: pointer;
-      text-align: center;
-      transition: color 0.15s;
-    }
-    .drawer-cancel:hover { color: #8b8fa8; }
-
-    /* ── Confirm delete modal ────────────────────────────────────────────── */
-    #confirm-overlay {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.6);
-      z-index: 200;
-      align-items: center;
-      justify-content: center;
-    }
-    #confirm-overlay.open { display: flex; }
-
-    #confirm-box {
-      background: #1a1d27;
-      border: 1px solid #3a3e54;
-      border-radius: 12px;
-      padding: 24px;
-      width: 300px;
-      animation: fadeIn 0.15s ease;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: scale(0.95); }
-      to   { opacity: 1; transform: scale(1); }
-    }
-
-    .confirm-title { font-size: 1rem; font-weight: 700; color: #fff; margin-bottom: 6px; }
-    .confirm-desc  { font-size: 0.85rem; color: #6b6f88; margin-bottom: 20px; line-height: 1.4; }
-
-    .confirm-btns { display: flex; gap: 8px; }
-    .confirm-btn {
-      flex: 1;
-      padding: 9px;
+      background: #2a2d3a;
       border: none;
       border-radius: 8px;
-      font-size: 0.88rem;
+      color: #c8cce0;
+      font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
-      font-family: inherit;
+    }
+    .dialog-close:hover { background: #353850; }
+
+    .ha-steps { padding-left: 20px; font-size: 0.88rem; color: #c8cce0; line-height: 1.6; }
+    .ha-steps li { margin-bottom: 8px; }
+    .ha-steps code, .ha-note code {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.8rem;
+      background: #0f1117;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    pre.yaml {
+      background: #0f1117;
+      border: 1px solid #23263a;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: #c8cce0;
+      overflow-x: auto;
+      margin: 6px 0 4px;
+    }
+    .ha-note { font-size: 0.8rem; color: #8b8fa8; line-height: 1.5; margin-top: 10px; }
+
+    .confirm-btns { display: flex; gap: 8px; margin-top: 4px; }
+    .confirm-btn {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
     }
     .confirm-btn.cancel { background: #2a2d3a; color: #c8cce0; }
     .confirm-btn.cancel:hover { background: #353850; }
-    .confirm-btn.danger  { background: #c0392b; color: #fff; }
-    .confirm-btn.danger:hover  { background: #e74c3c; }
+    .confirm-btn.danger { background: #c0392b; color: #fff; }
+    .confirm-btn.danger:hover { background: #e74c3c; }
   </style>
 </head>
 <body>
 
 <header>
-  <div class="logo">
-    <span class="logo-title">SL Viewer</span>
-    <span class="logo-sub">Dina vyer</span>
+  <div>
+    <div class="logo-title">SL Viewer</div>
+    <div class="logo-sub">Mina vyer · samma lista på alla enheter</div>
   </div>
-  <button class="add-btn" onclick="openDrawer()">＋ Ny vy</button>
+  <button class="add-btn" onclick="openDialog('new-overlay')">＋ Ny vy</button>
 </header>
 
 <main>
-  <div id="fav-section">
+  <div id="saved-banner" class="banner ok" role="status">
+    <span>✓</span>
+    <span id="saved-text">Vyn är sparad. Kopiera länken nedan och klistra in den i ett Webbsida-kort i Home Assistant.</span>
+    <button class="close" aria-label="Stäng" onclick="this.parentElement.classList.remove('show')">×</button>
+  </div>
+  <div id="missing-banner" class="banner warn" role="status">
+    <span>!</span>
+    <span>Vyn som länken pekar på finns inte längre. Den kan ha tagits bort. Skapa en ny vy och uppdatera kortet i Home Assistant.</span>
+    <button class="close" aria-label="Stäng" onclick="this.parentElement.classList.remove('show')">×</button>
+  </div>
+  <div id="error-banner" class="banner error" role="alert">
+    <span>!</span>
+    <span id="error-text"></span>
+  </div>
+
+  <section id="howto" aria-label="Så funkar det">
+    <div class="howto-step">
+      <span class="howto-num">1</span>
+      <b>Skapa en vy</b>
+      Välj karta, avgångstavla eller resa och vilken hållplats den ska visa.
+    </div>
+    <div class="howto-step">
+      <span class="howto-num">2</span>
+      <b>Kopiera länken</b>
+      Varje vy har en fast länk. Den fortsätter att fungera när du ändrar vyn.
+    </div>
+    <div class="howto-step">
+      <span class="howto-num">3</span>
+      <b>Lägg till i Home Assistant</b>
+      Klistra in länken i ett Webbsida-kort.
+      <button class="link-btn" onclick="openDialog('ha-overlay')">Visa hur</button>
+    </div>
+  </section>
+
+  <div id="loading">Laddar vyer…</div>
+
+  <div id="fav-section" hidden>
     <div class="section-header">
-      <span class="section-title">Favoriter</span>
+      <span class="section-title">Sparade vyer</span>
       <span class="fav-count" id="fav-count"></span>
     </div>
     <div id="fav-grid"></div>
   </div>
 
   <div id="empty-state">
-    <div class="empty-icon">🚌</div>
+    <div class="empty-icon">🚏</div>
     <div class="empty-title">Inga vyer än</div>
-    <div class="empty-desc">Lägg till en avgångstavla eller reseplanerare<br>för att komma igång.</div>
-    <button class="add-btn" onclick="openDrawer()">＋ Lägg till din första vy</button>
+    <div class="empty-desc">En vy är en sparad skärm, till exempel nästa avgångar från din hållplats. Skapa en och visa den på din väggplatta eller i Home Assistant.</div>
+    <button class="add-btn" onclick="openDialog('new-overlay')">＋ Skapa din första vy</button>
   </div>
 </main>
 
-<!-- "New view" drawer -->
-<div id="new-overlay" onclick="closeDrawer(event)">
-  <div id="new-drawer">
-    <div class="drawer-title">Välj typ av vy</div>
-    <div class="drawer-options">
-      <a href="/setup.html" class="drawer-option">
-        <div class="drawer-option-icon">🗺️</div>
-        <div class="drawer-option-text">
+<!-- New view: pick a type -->
+<div id="new-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="new-title">
+  <div class="dialog">
+    <div class="dialog-title" id="new-title">Vad vill du visa?</div>
+    <div class="dialog-sub">Du väljer hållplats och linjer i nästa steg.</div>
+    <div class="type-options">
+      <a href="/departures-setup.html" class="type-option">
+        <div class="type-icon">🕒</div>
+        <div>
           <div class="opt-title">Avgångstavla</div>
-          <div class="opt-desc">Karta med fordonsspårning och nästa avgångar för en hållplats och linje.</div>
+          <div class="opt-desc">Nästa avgångar från en hållplats, som skyltarna på stationen.</div>
+          <div class="opt-best">Bäst för: hallen, köket, små kort i Home Assistant</div>
         </div>
       </a>
-      <a href="/journey-setup.html" class="drawer-option">
-        <div class="drawer-option-icon">🚌</div>
-        <div class="drawer-option-text">
-          <div class="opt-title">Reseplanerare</div>
-          <div class="opt-desc">Nästa resor från A till B — passar bra som iframe i Home Assistant.</div>
+      <a href="/setup.html" class="type-option">
+        <div class="type-icon">🗺️</div>
+        <div>
+          <div class="opt-title">Live-karta</div>
+          <div class="opt-desc">Karta med var bussarna på dina linjer är just nu, plus nästa avgångar.</div>
+          <div class="opt-best">Bäst för: stora skärmar och surfplattor</div>
         </div>
       </a>
-      <a href="/departures-setup.html" class="drawer-option">
-        <div class="drawer-option-icon">&#x1F6CF;</div>
-        <div class="drawer-option-text">
-          <div class="opt-title">Avgångstavla</div>
-          <div class="opt-desc">Live-tavla med nästa avgångar från en hållplats — som SL:s riktiga skyltar.</div>
+      <a href="/journey-setup.html" class="type-option">
+        <div class="type-icon">🧭</div>
+        <div>
+          <div class="opt-title">Resa A → B</div>
+          <div class="opt-desc">De nästa resorna mellan två hållplatser, med byten.</div>
+          <div class="opt-best">Bäst för: vägen till jobbet eller skolan</div>
         </div>
       </a>
     </div>
-    <button class="drawer-cancel" onclick="closeDrawer()">Avbryt</button>
+    <button class="dialog-close" onclick="closeDialog('new-overlay')">Avbryt</button>
   </div>
 </div>
 
-<!-- Delete confirm modal -->
-<div id="confirm-overlay">
-  <div id="confirm-box">
-    <div class="confirm-title">Ta bort vy?</div>
-    <div class="confirm-desc" id="confirm-desc"></div>
+<!-- How to add to Home Assistant -->
+<div id="ha-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="ha-title">
+  <div class="dialog">
+    <div class="dialog-title" id="ha-title">Visa en vy i Home Assistant</div>
+    <div class="dialog-sub">Gör så här för varje vy du vill ha på en instrumentpanel.</div>
+    <ol class="ha-steps">
+      <li>Klicka <b>Kopiera</b> på vyns kort här i listan.</li>
+      <li>I Home Assistant: öppna instrumentpanelen, välj <b>Redigera</b> → <b>Lägg till kort</b> → <b>Webbsida</b>.</li>
+      <li>Klistra in länken som URL och spara. I YAML ser det ut så här:
+        <pre class="yaml" id="ha-yaml">type: iframe
+url: <span id="ha-yaml-url">http://din-server:3000/v/abc123</span>
+aspect_ratio: 75%</pre>
+      </li>
+    </ol>
+    <div class="ha-note">
+      Länken pekar alltid på vyns senaste inställningar, så du behöver inte ändra kortet när du redigerar vyn.
+      Öppnar du Home Assistant via <code>https</code> måste även den här appen nås via <code>https</code>,
+      annars blockerar webbläsaren kortet.
+    </div>
+    <button class="dialog-close" onclick="closeDialog('ha-overlay')">Stäng</button>
+  </div>
+</div>
+
+<!-- Delete confirm -->
+<div id="confirm-overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="dialog" style="max-width: 340px">
+    <div class="dialog-title" id="confirm-title">Ta bort vy?</div>
+    <div class="dialog-sub" id="confirm-desc"></div>
     <div class="confirm-btns">
-      <button class="confirm-btn cancel" onclick="closeConfirm()">Avbryt</button>
+      <button class="confirm-btn cancel" onclick="closeDialog('confirm-overlay')">Avbryt</button>
       <button class="confirm-btn danger" id="confirm-ok">Ta bort</button>
     </div>
   </div>
 </div>
 
 <script>
+  const TYPE_ICON = { map: '🗺️', departures: '🕒', journey: '🧭' };
+  const params = new URLSearchParams(location.search);
+  let justSavedId = params.get('saved');
+
   // ── Render ────────────────────────────────────────────────────────────────
   function render() {
     const favs  = Favs.getAll();
     const grid  = document.getElementById('fav-grid');
     const empty = document.getElementById('empty-state');
     const count = document.getElementById('fav-count');
+    const section = document.getElementById('fav-section');
+
+    document.getElementById('loading').style.display = 'none';
 
     if (!favs.length) {
       grid.innerHTML = '';
-      empty.style.display  = '';
-      count.textContent    = '';
+      section.hidden = true;
+      empty.style.display = 'block';
       return;
     }
 
+    section.hidden = false;
     empty.style.display = 'none';
-    count.textContent   = `${favs.length} ${favs.length === 1 ? 'vy' : 'vyer'}`;
+    count.textContent = `${favs.length} ${favs.length === 1 ? 'vy' : 'vyer'}`;
 
     grid.innerHTML = favs.map(f => {
-      const isMap     = f.type === 'map';
-      const isDep     = f.type === 'departures';
-      const typeLabel = isMap ? 'Karta' : isDep ? 'Avgångar' : 'Resa';
-      const typeClass = isMap ? 'map' : isDep ? 'departures' : 'journey';
-      const viewHref  = Favs.viewUrl(f);
-      const editHref  = Favs.editUrl(f);
+      const type = ['map', 'departures', 'journey'].includes(f.type) ? f.type : 'departures';
+      const name = f.name || Favs.defaultName(f);
+      const share = Favs.shareUrl(f);
 
-      // Info lines
       let info = '';
-      if (isMap) {
-        info += `<div class="info-line"><strong>${f.stopName || f.siteId}</strong></div>`;
-        if (f.line) {
-          const dir = f.directionLabel ? ` · → ${f.directionLabel}` : '';
-          info += `<div class="info-line">Linje ${f.line}${dir}</div>`;
-        }
-      } else if (isDep) {
-        info += `<div class="info-line"><strong>${f.stopName || f.siteId}</strong></div>`;
-        if (f.line) info += `<div class="info-line">Linje ${f.line}</div>`;
+      if (type === 'journey') {
+        info += `<div class="info-line">Från ${esc(f.fromName || f.fromId)}</div>`;
+        info += `<div class="info-line">Till ${esc(f.toName || f.toId)}</div>`;
       } else {
-        info += `<div class="info-line"><strong>${f.fromName || f.fromId}</strong></div>`;
-        info += `<div class="info-line">→ ${f.toName || f.toId}</div>`;
+        info += `<div class="info-line">${esc(f.stopName || 'Hållplats ' + f.siteId)}</div>`;
+        const lineDisplay = f.line
+          ? f.line.split(',').map(s => s.split(':')[0]).join(', ')
+          : (Array.isArray(f.lines) ? f.lines.join(', ') : '');
+        let lineInfo = lineDisplay ? `Linje ${esc(lineDisplay)}` : 'Alla linjer';
+        if (f.directionLabel) lineInfo += ` · mot ${esc(f.directionLabel)}`;
+        info += `<div class="info-line">${lineInfo}</div>`;
       }
 
-      return `<div class="fav-card" data-id="${f.id}">
+      return `<div class="fav-card${f.id === justSavedId ? ' just-saved' : ''}" data-id="${esc(f.id)}">
         <div class="card-top">
-          <span class="type-badge ${typeClass}">${typeLabel}</span>
+          <span class="type-badge ${type}">${TYPE_ICON[type]} ${Favs.typeLabel(type)}</span>
+          <button class="icon-btn delete-btn" title="Ta bort vyn" aria-label="Ta bort ${esc(name)}"
+                  onclick="confirmDelete('${esc(f.id)}')">🗑</button>
+        </div>
+        <div class="card-name-row">
           <div class="card-name-wrap">
-            <div class="card-name" title="Klicka på ✏ för att byta namn">${esc(f.name || Favs.defaultName(f))}</div>
-            <input class="card-name-input" type="text" />
+            <div class="card-name" title="${esc(name)}">${esc(name)}</div>
+            <input class="card-name-input" type="text" aria-label="Nytt namn" maxlength="80" />
           </div>
-          <button class="rename-btn" title="Byt namn" onclick="startRename('${f.id}', this)">✏</button>
-          <button class="delete-btn" title="Ta bort" onclick="confirmDelete('${f.id}')">×</button>
+          <button class="icon-btn rename-btn" title="Byt namn" aria-label="Byt namn på ${esc(name)}"
+                  onclick="startRename('${esc(f.id)}', this)">✏️</button>
         </div>
         <div class="card-info">${info}</div>
+        <div class="share-row">
+          <span class="share-label">Länk</span>
+          <span class="share-url" title="${esc(share)}">${esc(share.replace(/^https?:\/\//, ''))}</span>
+          <button class="copy-btn" onclick="copyLink(this, '${esc(share)}')">Kopiera</button>
+        </div>
         <div class="card-actions">
-          <a class="card-action primary" href="${viewHref}">↗ Öppna</a>
-          <a class="card-action" href="${editHref}">⚙ Redigera</a>
+          <a class="card-action primary" href="${esc(Favs.viewUrl(f))}">Öppna</a>
+          <a class="card-action" href="${esc(Favs.editUrl(f))}">Ändra</a>
         </div>
       </div>`;
     }).join('');
+
+    if (justSavedId) {
+      const card = grid.querySelector(`.fav-card[data-id="${CSS.escape(justSavedId)}"]`);
+      if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   }
 
   function esc(s) {
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  // ── Copy (works on plain http too, where navigator.clipboard is missing) ──
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) throw new Error('copy failed');
+  }
+
+  async function copyLink(btn, url) {
+    try {
+      await copyText(url);
+      btn.textContent = 'Kopierad ✓';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Kopiera'; btn.classList.remove('copied'); }, 2000);
+    } catch (_) {
+      window.prompt('Kopiera länken:', url);
+    }
   }
 
   // ── Rename ────────────────────────────────────────────────────────────────
   function startRename(id, btn) {
-    const card  = btn.closest('.fav-card');
+    const card    = btn.closest('.fav-card');
     const nameEl  = card.querySelector('.card-name');
     const inputEl = card.querySelector('.card-name-input');
 
@@ -548,26 +687,27 @@
     inputEl.focus();
     inputEl.select();
 
-    function commit() {
-      const val = inputEl.value.trim();
-      if (val) {
-        Favs.update(id, { name: val });
-        nameEl.textContent = val;
-      }
+    function finish() {
       nameEl.style.display  = '';
       inputEl.style.display = 'none';
       inputEl.removeEventListener('blur',    commit);
       inputEl.removeEventListener('keydown', onKey);
     }
 
+    function commit() {
+      const val = inputEl.value.trim();
+      if (val && val !== nameEl.textContent) {
+        Favs.update(id, { name: val });
+        nameEl.textContent = val;
+        nameEl.title = val;
+        Favs.flush().catch(e => showError('Kunde inte spara det nya namnet: ' + e.message));
+      }
+      finish();
+    }
+
     function onKey(e) {
       if (e.key === 'Enter')  { e.preventDefault(); commit(); }
-      if (e.key === 'Escape') {
-        nameEl.style.display  = '';
-        inputEl.style.display = 'none';
-        inputEl.removeEventListener('blur',    commit);
-        inputEl.removeEventListener('keydown', onKey);
-      }
+      if (e.key === 'Escape') finish();
     }
 
     inputEl.addEventListener('blur',    commit);
@@ -575,41 +715,56 @@
   }
 
   // ── Delete ────────────────────────────────────────────────────────────────
-  let pendingDeleteId = null;
-
   function confirmDelete(id) {
     const fav = Favs.get(id);
     if (!fav) return;
-    pendingDeleteId = id;
     document.getElementById('confirm-desc').textContent =
-      `"${fav.name || Favs.defaultName(fav)}" tas bort permanent.`;
-    document.getElementById('confirm-overlay').classList.add('open');
-    document.getElementById('confirm-ok').onclick = () => {
-      Favs.delete(pendingDeleteId);
-      closeConfirm();
+      `"${fav.name || Favs.defaultName(fav)}" tas bort för alla enheter. Kort i Home Assistant som visar den slutar fungera.`;
+    openDialog('confirm-overlay');
+    document.getElementById('confirm-ok').onclick = async () => {
+      Favs.delete(id);
+      closeDialog('confirm-overlay');
       render();
+      try { await Favs.flush(); }
+      catch (e) { showError('Kunde inte ta bort vyn: ' + e.message); }
     };
   }
 
-  function closeConfirm() {
-    document.getElementById('confirm-overlay').classList.remove('open');
-    pendingDeleteId = null;
-  }
+  // ── Dialogs ───────────────────────────────────────────────────────────────
+  function openDialog(id)  { document.getElementById(id).classList.add('open'); }
+  function closeDialog(id) { document.getElementById(id).classList.remove('open'); }
 
-  // ── New-view drawer ───────────────────────────────────────────────────────
-  function openDrawer()  { document.getElementById('new-overlay').classList.add('open'); }
-  function closeDrawer(e) {
-    if (e && e.target !== document.getElementById('new-overlay')) return;
-    document.getElementById('new-overlay').classList.remove('open');
-  }
-
-  // Close confirm on overlay click
-  document.getElementById('confirm-overlay').addEventListener('click', e => {
-    if (e.target === document.getElementById('confirm-overlay')) closeConfirm();
+  document.querySelectorAll('.overlay').forEach(o => {
+    o.addEventListener('click', e => { if (e.target === o) o.classList.remove('open'); });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('.overlay.open').forEach(o => o.classList.remove('open'));
   });
 
+  function showError(msg) {
+    document.getElementById('error-text').textContent = msg;
+    document.getElementById('error-banner').classList.add('show');
+  }
+
   // ── Boot ──────────────────────────────────────────────────────────────────
-  render();
+  document.getElementById('ha-yaml-url').textContent = `${location.origin}/v/abc123`;
+
+  Favs.ready.then(() => {
+    if (Favs.loadError) {
+      document.getElementById('loading').style.display = 'none';
+      showError('Kunde inte hämta dina vyer från servern (' + Favs.loadError + '). Ladda om sidan för att försöka igen.');
+      return;
+    }
+    if (justSavedId && Favs.get(justSavedId)) {
+      document.getElementById('saved-banner').classList.add('show');
+    } else {
+      justSavedId = null;
+    }
+    if (params.get('missing')) document.getElementById('missing-banner').classList.add('show');
+    render();
+    // Clean the address bar so a reload doesn't show the banners again.
+    if (params.has('saved') || params.has('missing')) history.replaceState(null, '', '/hub.html');
+  });
 </script>
 </body>
 </html>
