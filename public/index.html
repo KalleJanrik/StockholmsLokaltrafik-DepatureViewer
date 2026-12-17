@@ -98,6 +98,7 @@
       min-width: 0;
     }
 
+
     /* ── Departures panel ── */
     #departures-panel {
       width: 260px;
@@ -438,10 +439,13 @@
   function initMap(lat, lon) {
     map = L.map('map', { zoomControl: true, attributionControl: true });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '© OpenStreetMap, © CARTO',
-      maxZoom: 19,
-    }).addTo(map);
+    const tileUrl = config.cartoApiKey
+      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?api_key=${config.cartoApiKey}`
+      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const tileAttrib = config.cartoApiKey
+      ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/">CARTO</a>'
+      : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    L.tileLayer(tileUrl, { attribution: tileAttrib, maxZoom: 19 }).addTo(map);
 
     // Stop marker — yellow to distinguish from the blue route line
     const stopIcon = L.divIcon({ className: 'stop-marker-icon', iconSize: [18, 18], iconAnchor: [9, 9] });

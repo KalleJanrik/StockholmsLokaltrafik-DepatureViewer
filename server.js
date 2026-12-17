@@ -15,6 +15,7 @@ const SITE_ID          = process.env.SITE_ID || '9192';
 const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
+const CARTO_API_KEY          = process.env.CARTO_API_KEY || '';
 const SL_JP_BASE = 'https://journeyplanner.integration.sl.se/v2';
 
 // SL site IDs (e.g. 9192) → Journey Planner global stop ID (e.g. 9091001000009192)
@@ -424,6 +425,7 @@ app.get('/api/config', (req, res) => {
     routePointCount: routeCache.get(line)?.points?.length ?? 0,
     directionCode,   // SL API direction (1 or 2) — for departure filtering
     directionId,     // GTFS direction (0 or 1) — for vehicle filtering (env only)
+    cartoApiKey: CARTO_API_KEY,
   });
 });
 
