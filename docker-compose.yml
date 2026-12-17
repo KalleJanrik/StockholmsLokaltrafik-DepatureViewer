@@ -1,9 +1,13 @@
+# Local development: builds the image from this checkout.
+# For running next to Home Assistant, use deploy/docker-compose.yml instead.
 services:
   app:
     build: .
     ports:
       - "${PORT:-3000}:3000"
     env_file: .env
+    environment:
+      PORT: "3000" # the app always listens on 3000 inside the container
     volumes:
       - ./data:/app/data
     restart: unless-stopped

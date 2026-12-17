@@ -1,0 +1,35 @@
+# SL departure viewer
+
+Small web app for showing Stockholm public transport (SL) on a wall tablet or
+a Home Assistant dashboard. Every view is configured by URL parameters, so one
+server can feed many dashboard cards.
+
+- **Hub** (`/hub.html`): your saved views.
+- **Live map** (`/index.html`, set up via `/setup.html`): live vehicle
+  positions for one or more lines, with the route and next departures.
+- **Departure board** (`/departures.html`, set up via `/departures-setup.html`).
+- **Journey** (`/journey.html`, set up via `/journey-setup.html`): next trips
+  from stop A to stop B.
+
+Data comes from the SL Transport API and SL Journey Planner (no key needed),
+plus Trafiklab GTFS Regional static and realtime feeds for the live map.
+
+## Run it
+
+- **Next to Home Assistant:** see [docs/home-assistant.md](docs/home-assistant.md).
+- **Locally:**
+
+  ```sh
+  cp .env.example .env   # add your Trafiklab keys
+  npm install
+  npm start              # http://localhost:3000
+  ```
+
+- **Docker, from this checkout:** `docker compose up --build`
+
+## Test
+
+```sh
+npm test          # API tests (SL calls are mocked)
+npm run test:ui   # Playwright UI tests
+```

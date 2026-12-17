@@ -347,3 +347,18 @@ describe('GET /api/config', () => {
     expect(res.body).toHaveProperty('siteId');
   });
 });
+
+// ── /api/health ───────────────────────────────────────────────────────────────
+
+describe('GET /api/health', () => {
+  test('returns ok without calling SL', async () => {
+    fetch.resetMocks();
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body).toHaveProperty('uptime');
+    expect(res.body).toHaveProperty('realtime');
+    expect(res.body).toHaveProperty('gtfsStatic');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

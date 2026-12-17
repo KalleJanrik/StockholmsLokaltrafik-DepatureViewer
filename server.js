@@ -415,6 +415,23 @@ async function fetchAllVehicles() {
   return vehicles;
 }
 
+// ── /api/health ───────────────────────────────────────────────────────────────
+// Liveness check for Docker / Home Assistant. Never calls SL, so it stays fast
+// and doesn't fail when SL is down.
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    uptime: Math.round(process.uptime()),
+    realtime: !!TRAFIKLAB_REALTIME_KEY,
+    gtfsStatic: {
+      enabled: !!TRAFIKLAB_STATIC_KEY,
+      loading: gtfsLoading,
+      trips: tripToLine.size,
+      routeShapes: routeCache.size,
+    },
+  });
+});
+
 // ── /api/config ───────────────────────────────────────────────────────────────
 app.get('/api/config', (req, res) => {
   const { siteId, line, directionCode, directionId } = getParams(req);
