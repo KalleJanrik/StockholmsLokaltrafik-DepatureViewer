@@ -1,6 +1,6 @@
 // @ts-check
 // Small Webpage cards and kiosk mode (public/display.js + display.css).
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./helpers');
 
 const inMin = m => new Date(Date.now() + m * 60000 + 5000).toISOString();
 const DEPARTURES = Array.from({ length: 10 }, (_, i) => ({

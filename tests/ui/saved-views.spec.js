@@ -1,20 +1,44 @@
 // @ts-check
-const { test, expect } = require('@playwright/test');
-const { clearViews } = require('./helpers');
+const { test, expect } = require('./helpers');
+const { clearViews, TEST_KEY } = require('./helpers');
 
 test.beforeEach(async ({ request }) => { await clearViews(request); });
 
 const DEP_VIEW = { type: 'departures', name: 'Hallen', siteId: '9325', stopName: 'Telefonplan', line: '188', directionCode: 1 };
 
-test('a view saved in one browser shows up in another', async ({ browser, request }) => {
+test('saved views are private to a personal key', async ({ browser, request }) => {
   await request.put('/api/views/shared1', { data: DEP_VIEW });
 
-  // A fresh context has its own empty localStorage, like a second device.
+  // A fresh context has its own localStorage and key, like a stranger or a
+  // second device: it sees none of the views.
   const other = await browser.newContext();
   const page = await other.newPage();
   await page.goto('/hub.html');
+  await expect(page.locator('#key-panel')).toBeVisible();
+  await expect(page.locator('#empty-state')).toBeVisible();
+  await expect(page.locator('.card-name')).toHaveCount(0);
+
+  // Entering the key links the device to the list, also after a reload.
+  await page.fill('#key-input', TEST_KEY);
+  await page.click('#key-submit');
   await expect(page.locator('.card-name')).toHaveText('Hallen');
+  await page.reload();
+  await expect(page.locator('.card-name')).toHaveText('Hallen');
+
+  // The view link itself works without any key.
+  await page.route('**/api/stop-departures**', r => r.fulfill({ json: [] }));
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.route('**/api/stop-departures**', r => r.fulfill({ json: [] }));
+  await stranger.goto('/v/shared1');
+  await expect(stranger).toHaveURL(/departures\.html\?siteId=9325/);
   await other.close();
+});
+
+test('a malformed key is refused', async ({ page }) => {
+  await page.goto('/hub.html');
+  await page.fill('#key-input', 'short');
+  await page.click('#key-submit');
+  await expect(page.locator('#key-error')).toContainText('minst 20 tecken');
 });
 
 test('views from the old browser-only list are moved to the server', async ({ page, request }) => {

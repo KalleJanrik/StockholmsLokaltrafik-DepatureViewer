@@ -4,7 +4,7 @@ const fetch = require('node-fetch');
 const GtfsRealtimeBindings = require('gtfs-realtime-bindings');
 const path = require('path');
 const fs = require('fs');
-const { createViewsStore } = require('./views-store');
+const { createViewsStore, ownerOf, USER_KEY_RE } = require('./views-store');
 const { viewPath } = require('./public/favorites');
 const { departuresState, journeyState, parseImageOptions, renderBoard } = require('./screen');
 
@@ -25,6 +25,44 @@ app.use((req, res, next) => {
   });
   next();
 });
+// Behind a reverse proxy, set TRUST_PROXY (e.g. 1 = one proxy hop) so the
+// rate limits below see each visitor's own address instead of the proxy's.
+if (process.env.TRUST_PROXY) {
+  const v = process.env.TRUST_PROXY;
+  app.set('trust proxy', /^\d+$/.test(v) ? parseInt(v, 10) : v === 'true' ? true : v);
+}
+
+// Simple fixed-window rate limit per client address, kept in memory. Stops one
+// client from hammering SL through this server or keeping the Pi busy
+// rendering board pictures. Limits are generous for dashboards and screens.
+function rateLimit(name, max, windowMs = 60_000) {
+  const hits = new Map();
+  setInterval(() => hits.clear(), windowMs).unref();
+  return (req, res, next) => {
+    const key = req.ip || 'unknown';
+    const n = (hits.get(key) || 0) + 1;
+    hits.set(key, n);
+    if (n > max) {
+      return res.status(429).set('Retry-After', String(Math.ceil(windowMs / 1000)))
+        .json({ error: `Too many requests (${name}), try again in a minute` });
+    }
+    next();
+  };
+}
+app.use('/api', rateLimit('api', Number(process.env.RATE_LIMIT_API) || 300));
+const imageLimit = rateLimit('image', Number(process.env.RATE_LIMIT_IMAGE) || 60);
+
+// Stop ids go into SL request paths, so only accept plain numbers.
+app.use('/api', (req, res, next) => {
+  for (const k of ['siteId', 'fromSiteId', 'toSiteId']) {
+    const v = req.query[k];
+    if (v !== undefined && !(typeof v === 'string' && /^\d{1,12}$/.test(v))) {
+      return res.status(400).json({ error: `Invalid ${k}` });
+    }
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 // Leaflet is served from our own server instead of a CDN, so visitors' browsers
 // don't contact a third party just to load the map library.
@@ -469,28 +507,45 @@ app.get('/api/health', (req, res) => {
 const views = createViewsStore(DATA_DIR);
 const jsonBody = express.json({ limit: '256kb' });
 
-app.get('/api/views', (req, res) => res.json(views.list()));
+// Personal lists: every browser sends its own random key in X-User-Key. A
+// view belongs to the SHA-256 of that key, so listing and editing only reach
+// the caller's own views. Link a second device by entering the same key.
+// The view links (/v/<id>, its picture and sensor JSON) stay open, because
+// Home Assistant and ESP screens use them and the ids are random.
 
-app.put('/api/views/:id', jsonBody, (req, res) => {
+function requireUserKey(req, res, next) {
+  const key = req.get('X-User-Key');
+  if (!key || !USER_KEY_RE.test(key)) {
+    return res.status(401).json({ error: 'Personal key required', userKeyRequired: true });
+  }
+  req.owner = ownerOf(key);
+  next();
+}
+
+app.get('/api/views', requireUserKey, (req, res) => {
+  res.set('Cache-Control', 'no-store').json(views.list(req.owner));
+});
+
+app.put('/api/views/:id', requireUserKey, jsonBody, (req, res) => {
   try {
-    const { view, created } = views.put(req.params.id, req.body);
+    const { view, created } = views.put(req.params.id, req.body, req.owner);
     res.status(created ? 201 : 200).json(view);
   } catch (err) {
-    res.status(400).json({ error: safeMessage(err) });
+    res.status(err.status || 400).json({ error: err.message });
   }
 });
 
-app.delete('/api/views/:id', (req, res) => {
-  if (!views.delete(req.params.id)) return res.status(404).json({ error: 'View not found' });
+app.delete('/api/views/:id', requireUserKey, (req, res) => {
+  if (!views.delete(req.params.id, req.owner)) return res.status(404).json({ error: 'View not found' });
   res.status(204).end();
 });
 
 // One-time move of views from a browser's old localStorage list.
-app.post('/api/views/import', jsonBody, (req, res) => {
+app.post('/api/views/import', requireUserKey, jsonBody, (req, res) => {
   try {
-    res.json({ added: views.import(req.body) });
+    res.json({ added: views.import(req.body, req.owner) });
   } catch (err) {
-    res.status(400).json({ error: safeMessage(err) });
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -876,7 +931,7 @@ app.get('/api/views/:id/state', async (req, res) => {
   }
 });
 
-app.get('/v/:id/image.:ext(png|jpg|jpeg)', async (req, res) => {
+app.get('/v/:id/image.:ext(png|jpg|jpeg)', imageLimit, async (req, res) => {
   const view = views.get(req.params.id);
   if (!view) return res.status(404).json({ error: 'View not found' });
   const opts = parseImageOptions(req.query);
@@ -923,3 +978,4 @@ if (require.main === module) {
 
 module.exports = app;
 module.exports.safeMessage = safeMessage;
+module.exports.ownerOf = ownerOf;

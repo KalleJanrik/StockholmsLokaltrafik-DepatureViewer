@@ -1,5 +1,5 @@
 // @ts-check
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./helpers');
 
 // Carto basemaps take the key as ?key=… (not api_key, which gives an
 // "API KEY REQUIRED" watermark on every tile).

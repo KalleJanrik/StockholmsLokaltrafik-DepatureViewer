@@ -17,6 +17,7 @@ process.env.TRAFIKLAB_STATIC_KEY = '';
 process.env.PORT = '0';
 
 const app = require('../server');
+const USER_KEY = 'jest-user-key-0123456789abcdef';
 const { displayTime, parseImageOptions } = require('../screen');
 
 const inMin = m => new Date(Date.now() + m * 60000 + 5000).toISOString();
@@ -56,8 +57,8 @@ afterAll(() => fs.rmSync(DATA_DIR, { recursive: true, force: true }));
 describe('/api/views/:id/state', () => {
   test('departure board: next departure, a summary and the rows', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
-    const res = await request(app).get(`/api/views/${id}/state`);
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
+    const res = await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id, type: 'departures', title: 'Slussen', state: 3, summary: '188 Telefonplan · 3 min' });
     expect(res.body.departures).toHaveLength(3);
@@ -67,23 +68,23 @@ describe('/api/views/:id/state', () => {
 
   test('applies the view line filter', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9192', line: '13:2' });
-    const res = await request(app).get(`/api/views/${id}/state`);
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9192', line: '13:2' });
+    const res = await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY);
     expect(res.body.departures.map(d => d.line)).toEqual(['13']);
     expect(res.body.title).toBe('Slussen'); // looked up from the sites list
   });
 
   test('live-map views use the departures at their stop', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'map', siteId: '9192', lines: ['188'] });
-    const res = await request(app).get(`/api/views/${id}/state`);
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'map', siteId: '9192', lines: ['188'] });
+    const res = await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY);
     expect(res.body.departures.map(d => d.line)).toEqual(['188']);
   });
 
   test('journey views list trips with their legs and arrival', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'journey', fromId: '9192', toId: '9001' });
-    const res = await request(app).get(`/api/views/${id}/state`);
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'journey', fromId: '9192', toId: '9001' });
+    const res = await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ title: 'Till T-Centralen', state: 4 });
     expect(res.body.departures[0]).toMatchObject({ line: '14 › 11', changes: 1, display: '4 min' });
@@ -92,21 +93,21 @@ describe('/api/views/:id/state', () => {
 
   test('caches SL answers briefly, so polling screens do not hammer SL', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
-    await request(app).get(`/api/views/${id}/state`);
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
+    await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY);
     const calls = fetch.mock.calls.length;
-    await request(app).get(`/api/views/${id}/state`);
+    await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY);
     await request(app).get(`/v/${id}/image.png`);
     expect(fetch.mock.calls.length).toBe(calls);
   });
 
   test('404 for an unknown view, 502 when SL fails', async () => {
-    expect((await request(app).get('/api/views/nope/state')).status).toBe(404);
+    expect((await request(app).get('/api/views/nope/state').set('X-User-Key', USER_KEY)).status).toBe(404);
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
     fetch.resetMocks();
     fetch.mockResponse('', { status: 503 });
-    expect((await request(app).get(`/api/views/${id}/state`)).status).toBe(502);
+    expect((await request(app).get(`/api/views/${id}/state`).set('X-User-Key', USER_KEY)).status).toBe(502);
   });
 });
 
@@ -117,7 +118,7 @@ describe('/v/:id/image', () => {
 
   test('PNG at the default 480 × 320', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
     const res = await request(app).get(`/v/${id}/image.png`).buffer(true).parse(binary);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('image/png');
@@ -127,7 +128,7 @@ describe('/v/:id/image', () => {
 
   test('size, theme and JPEG', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'journey', fromId: '9192', toId: '9001' });
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'journey', fromId: '9192', toId: '9001' });
     const png = await request(app).get(`/v/${id}/image.png?w=320&h=240&theme=light`).buffer(true).parse(binary);
     expect(dims(png.body)).toEqual([320, 240]);
     const jpg = await request(app).get(`/v/${id}/image.jpg`).buffer(true).parse(binary);
@@ -137,7 +138,7 @@ describe('/v/:id/image', () => {
 
   test('still draws a picture (with the error) when SL is down', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9192', stopName: 'Slussen' });
     fetch.resetMocks();
     fetch.mockResponse('', { status: 500 });
     const res = await request(app).get(`/v/${id}/image.png`).buffer(true).parse(binary);
@@ -153,7 +154,7 @@ describe('/v/:id/image', () => {
 describe('/v/:id display options', () => {
   test('passes kiosk and friends through, drops anything else', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9001' });
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9001' });
     const res = await request(app).get(`/v/${id}?kiosk=1&scale=1.5&evil=x&theme=%3Cscript%3E`);
     expect(res.headers.location).toBe(`/departures.html?siteId=9001&favId=${id}&kiosk=1&scale=1.5`);
   });
@@ -179,7 +180,7 @@ describe('helpers', () => {
 describe('/v/:id/manifest.webmanifest', () => {
   test('opens the view full screen in kiosk mode', async () => {
     const id = newId();
-    await request(app).put(`/api/views/${id}`).send({ type: 'departures', siteId: '9001', name: 'Hallen' });
+    await request(app).put(`/api/views/${id}`).set('X-User-Key', USER_KEY).send({ type: 'departures', siteId: '9001', name: 'Hallen' });
     const res = await request(app).get(`/v/${id}/manifest.webmanifest?scale=1.4`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toMatch(/manifest\+json/);

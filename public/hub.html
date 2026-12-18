@@ -440,6 +440,23 @@
     .confirm-btn.cancel:hover { background: #353850; }
     .confirm-btn.danger { background: #c0392b; color: #fff; }
     .confirm-btn.danger:hover { background: #e74c3c; }
+
+    #key-panel {
+      max-width: 380px; margin: 24px auto; padding: 18px;
+      background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 12px;
+    }
+    #key-panel[hidden] { display: none; }
+    #key-panel .dialog-title { margin-bottom: 4px; }
+    #key-panel form { display: flex; gap: 8px; margin-top: 12px; }
+    #key-input {
+      flex: 1; min-width: 0; font-size: 0.95rem; color: #fff; background: #0f1117;
+      border: 1px solid #2a2d3a; border-radius: 8px; padding: 9px 10px; outline: none;
+    }
+    #key-input:focus { border-color: #1877c8; }
+    #key-submit { flex: 0 0 auto; background: #1877c8; color: #fff; }
+    #key-panel .key-row { margin-top: 12px; }
+    #key-panel .key-row .share-url { font-family: ui-monospace, monospace; }
+    #key-error { color: #e74c3c; font-size: 0.82rem; margin-top: 8px; min-height: 1em; }
   </style>
 </head>
 <body>
@@ -447,7 +464,7 @@
 <header>
   <div>
     <div class="logo-title">SL Viewer</div>
-    <div class="logo-sub">Mina vyer · samma lista på alla enheter</div>
+    <div class="logo-sub">Mina vyer · privata, följer din nyckel</div>
   </div>
   <button class="add-btn" onclick="openDialog('new-overlay')">＋ Ny vy</button>
 </header>
@@ -489,6 +506,7 @@
 
   <div id="loading">Laddar vyer…</div>
 
+
   <div id="fav-section" hidden>
     <div class="section-header">
       <span class="section-title">Sparade vyer</span>
@@ -503,6 +521,23 @@
     <div class="empty-desc">En vy är en sparad skärm, till exempel nästa avgångar från din hållplats. Skapa en och visa den på din väggplatta eller i Home Assistant.</div>
     <button class="add-btn" onclick="openDialog('new-overlay')">＋ Skapa din första vy</button>
   </div>
+
+  <section id="key-panel" hidden aria-labelledby="key-title">
+    <div class="dialog-title" id="key-title">Din nyckel</div>
+    <div class="dialog-sub">Dina sparade vyer är privata och hör till den här nyckeln. Andra som besöker sidan ser inte dem.
+      Vill du se samma vyer på en annan enhet, kopiera nyckeln dit och ange den där. Tappar du nyckeln går listan inte att få tillbaka,
+      men länkarna du redan lagt in i Home Assistant fortsätter att fungera.</div>
+    <div class="share-row key-row">
+      <span class="share-url" id="key-value">••••••••••••••••••••</span>
+      <button class="copy-btn" id="key-show" type="button">Visa</button>
+      <button class="copy-btn" id="key-copy" type="button">Kopiera</button>
+    </div>
+    <form id="key-form" autocomplete="off">
+      <input id="key-input" type="password" aria-label="Nyckel från en annan enhet" placeholder="Nyckel från en annan enhet" autocomplete="off" required />
+      <button class="confirm-btn" id="key-submit" type="submit">Använd</button>
+    </form>
+    <div id="key-error" role="alert"></div>
+  </section>
 </main>
 
 <!-- New view: pick a type -->
@@ -793,7 +828,33 @@ aspect_ratio: 75%</pre>
   // ── Boot ──────────────────────────────────────────────────────────────────
   document.getElementById('ha-yaml-url').textContent = `${location.origin}/v/abc123`;
 
+  // ── Personal key ──────────────────────────────────────────────────────────
+  let keyShown = false;
+  function showKey() {
+    document.getElementById('key-value').textContent = keyShown ? Favs.userKey() : '••••••••••••••••••••';
+    document.getElementById('key-show').textContent = keyShown ? 'Dölj' : 'Visa';
+  }
+  document.getElementById('key-show').addEventListener('click', () => { keyShown = !keyShown; showKey(); });
+  document.getElementById('key-copy').addEventListener('click', e => copyLink(e.currentTarget, Favs.userKey()));
+
+  document.getElementById('key-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = document.getElementById('key-input');
+    const errBox = document.getElementById('key-error');
+    errBox.textContent = '';
+    try {
+      const n = await Favs.useKey(input.value);
+      input.value = '';
+      errBox.textContent = n ? '' : 'Nyckeln används nu, men den har inga sparade vyer än.';
+      showKey();
+      render();
+    } catch (err) {
+      errBox.textContent = err.message;
+    }
+  });
+
   Favs.ready.then(() => {
+    document.getElementById('key-panel').hidden = false;
     if (Favs.loadError) {
       document.getElementById('loading').style.display = 'none';
       showError('Kunde inte hämta dina vyer från servern (' + Favs.loadError + '). Ladda om sidan för att försöka igen.');

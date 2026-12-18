@@ -47,3 +47,18 @@ describe('public endpoints', () => {
     expect(css.status).toBe(200);
   });
 });
+
+describe('input checks and rate limits', () => {
+  test('rejects stop ids that are not plain numbers', async () => {
+    const res = await request(app).get('/api/departures?siteId=../../x');
+    expect(res.status).toBe(400);
+    const ok = await request(app).get('/api/stop-info?siteId=abc');
+    expect(ok.status).toBe(400);
+  });
+
+  test('limits board pictures per client', async () => {
+    let last;
+    for (let i = 0; i < 62; i++) last = await request(app).get('/v/does-not-exist/image.png');
+    expect(last.status).toBe(429);
+  });
+});
