@@ -27,18 +27,17 @@ API keys safe, and what it still sends to other services.
   cookies or use analytics. Your reverse proxy may log requests; check its
   settings if that matters to you.
 
-## What visitors' browsers still contact
+## What visitors' browsers contact
 
-| Service | Why | What it learns |
-|---|---|---|
-| Map tiles (OpenStreetMap, or Carto with `CARTO_API_KEY`) | Map background on the map view | The visitor's IP, the area of the map they look at, and this site's origin (not the full page URL). |
+Nothing outside this app. Leaflet (the map library), the fonts and the map
+tiles are all served by the app itself:
 
-Leaflet (the map library) and the fonts are served by this app, not by a CDN.
-The departure boards, journey views and board pictures load nothing from other
-sites.
-
-The Carto key is sent to the browser by design, because tile requests carry it.
-Restrict it to your hostnames in the Carto dashboard.
+- **Map tiles** are fetched by the server from OpenStreetMap, or from Carto
+  when `CARTO_API_KEY` is set, and kept in memory for a day. The tile servers
+  see only the server's address, and the Carto key never reaches a browser.
+  Each client may load 1,200 tiles a minute (`RATE_LIMIT_TILES`).
+- **The vehicle debug page** (`/api/vehicles/debug`) is off unless
+  `ENABLE_DEBUG=1`.
 
 ## Saved views are personal
 

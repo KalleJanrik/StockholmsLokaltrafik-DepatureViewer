@@ -83,6 +83,7 @@ const LINE_DESIGNATION = process.env.LINE_DESIGNATION || '';
 const TRAFIKLAB_REALTIME_KEY = process.env.TRAFIKLAB_REALTIME_KEY || process.env.TRAFIKLAB_API_KEY || '';
 const TRAFIKLAB_STATIC_KEY   = process.env.TRAFIKLAB_STATIC_KEY   || process.env.TRAFIKLAB_API_KEY || '';
 const CARTO_API_KEY          = process.env.CARTO_API_KEY || '';
+const ENABLE_DEBUG           = process.env.ENABLE_DEBUG === '1';
 // Set by the Docker build (APP_VERSION build arg); falls back to package.json.
 const APP_VERSION = process.env.APP_VERSION || require('./package.json').version;
 const SL_JP_BASE = 'https://journeyplanner.integration.sl.se/v2';
@@ -590,6 +591,52 @@ app.get('/v/:id/manifest.webmanifest', (req, res) => {
   });
 });
 
+// ── /tiles/<z>/<x>/<y>.png ────────────────────────────────────────────────────
+// Map tiles are fetched by this server, so the Carto key never reaches a
+// browser and the tile servers never see visitors' addresses. Recent tiles are
+// kept in memory.
+const TILE_CACHE_MAX = 800;
+const tileCache = new Map(); // key → { buf, type, at }
+const TILE_TTL = 24 * 3600_000;
+const tileLimit = rateLimit('tiles', Number(process.env.RATE_LIMIT_TILES) || 1200);
+
+app.get('/tiles/:z/:x/:y.png', tileLimit, async (req, res) => {
+  const m = /^(\d+)(@2x)?$/.exec(req.params.y);
+  const z = Number(req.params.z), x = Number(req.params.x), y = m ? Number(m[1]) : NaN;
+  const retina = !!(m && m[2]);
+  const max = 2 ** z;
+  if (!/^\d+$/.test(req.params.z) || !/^\d+$/.test(req.params.x) || !m || z > 19 || x >= max || y >= max) {
+    return res.status(400).json({ error: 'Invalid tile' });
+  }
+  const key = `${CARTO_API_KEY ? 'c' : 'o'}/${z}/${x}/${y}${retina ? '@2x' : ''}`;
+  const hit = tileCache.get(key);
+  if (hit && Date.now() - hit.at < TILE_TTL) {
+    tileCache.delete(key); tileCache.set(key, hit); // keep recently used tiles
+    return res.set('Cache-Control', 'public, max-age=86400').type(hit.type).send(hit.buf);
+  }
+  const url = CARTO_API_KEY
+    ? `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}${retina ? '@2x' : ''}.png?key=${encodeURIComponent(CARTO_API_KEY)}`
+    : `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  try {
+    const r = await fetch(url, {
+      timeout: 10_000,
+      headers: {
+        'User-Agent': `sl-departure-viewer/${APP_VERSION} (self-hosted; github.com/KalleJanrik/StockholmsLokaltrafik-DepatureViewer)`,
+        // OSM's tile policy asks web apps to send their site as Referer.
+        ...(req.get('host') ? { Referer: `${req.protocol}://${req.get('host')}/` } : {}),
+      },
+    });
+    if (!r.ok) return res.status(r.status === 404 ? 404 : 502).json({ error: `Tile server HTTP ${r.status}` });
+    const buf = await r.buffer();
+    const type = r.headers.get('content-type') || 'image/png';
+    tileCache.set(key, { buf, type, at: Date.now() });
+    if (tileCache.size > TILE_CACHE_MAX) tileCache.delete(tileCache.keys().next().value);
+    res.set('Cache-Control', 'public, max-age=86400').type(type).send(buf);
+  } catch (err) {
+    res.status(502).json({ error: safeMessage(err) });
+  }
+});
+
 // ── /api/config ───────────────────────────────────────────────────────────────
 app.get('/api/config', (req, res) => {
   const { siteId, line, directionCode, directionId } = getParams(req);
@@ -602,7 +649,8 @@ app.get('/api/config', (req, res) => {
     routePointCount: routeCache.get(line)?.points?.length ?? 0,
     directionCode,   // SL API direction (1 or 2) — for departure filtering
     directionId,     // GTFS direction (0 or 1) — for vehicle filtering (env only)
-    cartoApiKey: CARTO_API_KEY,
+    tileStyle: CARTO_API_KEY ? 'carto-dark' : 'osm', // tiles come from /tiles, the key stays here
+    debug: ENABLE_DEBUG,
   });
 });
 
@@ -686,6 +734,7 @@ app.get('/api/vehicles', async (req, res) => {
 
 // ── /api/vehicles/debug ───────────────────────────────────────────────────────
 app.get('/api/vehicles/debug', async (req, res) => {
+  if (!ENABLE_DEBUG) return res.status(404).json({ error: 'Not found' });
   if (!TRAFIKLAB_REALTIME_KEY) return res.json({ error: 'No TRAFIKLAB_REALTIME_KEY' });
   try {
     const all = await fetchAllVehicles();

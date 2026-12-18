@@ -372,7 +372,7 @@
   <span id="status-left">SL Transport API</span>
   <div id="refresh-dot"></div>
   <span id="status-right">Uppdaterar…</span>
-  <a href="/api/vehicles/debug" target="_blank" style="color:#2a2d3a;text-decoration:none" title="Visa fordonsdiagnostik">dbg</a>
+  <a id="debug-link" href="/api/vehicles/debug" target="_blank" hidden style="color:#2a2d3a;text-decoration:none" title="Visa fordonsdiagnostik">dbg</a>
 </div>
 
 <script>
@@ -445,10 +445,11 @@
   function initMap(lat, lon) {
     map = L.map('map', { zoomControl: true, attributionControl: true });
 
-    const tileUrl = config.cartoApiKey
-      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(config.cartoApiKey)}`
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const tileAttrib = config.cartoApiKey
+    // Tiles come through this server (/tiles), so no key reaches the browser
+    // and the tile servers don't see the visitor.
+    const dark = config.tileStyle === 'carto-dark';
+    const tileUrl = dark ? '/tiles/{z}/{x}/{y}{r}.png' : '/tiles/{z}/{x}/{y}.png';
+    const tileAttrib = dark
       ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/">CARTO</a>'
       : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
     L.tileLayer(tileUrl, { attribution: tileAttrib, maxZoom: 19 }).addTo(map);
@@ -535,6 +536,7 @@
   async function loadConfig() {
     const r = await fetch(apiUrl('/api/config'));
     config = await r.json();
+    document.getElementById('debug-link').hidden = !config.debug;
 
     // Show line badge: prefer parsed lines array (multi-line), else server config
     if (lines.length > 0) {
