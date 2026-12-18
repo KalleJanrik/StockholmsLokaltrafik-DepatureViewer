@@ -51,17 +51,26 @@ if (typeof module !== 'undefined' && module.exports) {
       return Array.from(bytes, b => chars[b % 36]).join('');
     }
 
-    // Edit key (when the server has EDIT_KEY set). Kept in this browser only.
-    const KEY_STORAGE = 'sl-edit-key';
-    function editKey() {
-      try { return localStorage.getItem(KEY_STORAGE) || ''; } catch (_) { return ''; }
+    // Personal key: identifies this browser's list on the server. Made on
+    // first use and kept in this browser; enter it on another device to see
+    // the same list there.
+    const KEY_STORAGE = 'sl-user-key';
+    const KEY_RE = /^[A-Za-z0-9_-]{20,128}$/;
+    function makeKey() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      return Array.from(bytes, b => chars[b % chars.length]).join('');
+    }
+    let userKey = '';
+    try { userKey = localStorage.getItem(KEY_STORAGE) || ''; } catch (_) {}
+    if (!KEY_RE.test(userKey)) {
+      userKey = makeKey();
+      try { localStorage.setItem(KEY_STORAGE, userKey); } catch (_) {}
     }
 
     async function api(method, url, body) {
-      const headers = {};
+      const headers = { 'X-User-Key': userKey };
       if (body) headers['Content-Type'] = 'application/json';
-      const key = editKey();
-      if (key) headers['X-Edit-Key'] = key;
       const r = await fetch(url, {
         method,
         headers,
@@ -70,10 +79,6 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!r.ok) {
         let msg = `HTTP ${r.status}`;
         try { msg = (await r.json()).error || msg; } catch (_) {}
-        if (r.status === 401) {
-          msg = (key ? 'Fel redigeringsnyckel' : 'Redigeringsnyckel krävs') + '. Ange den på startsidan (/hub.html).';
-          if (window.Favs) window.Favs.needsKey = true;
-        }
         const err = new Error(msg);
         err.status = r.status;
         throw err;
@@ -109,24 +114,26 @@ if (typeof module !== 'undefined' && module.exports) {
         window.Favs.loadError = e.message;
       }),
 
-      /** True when the server asked for an edit key that this browser lacks or got wrong. */
-      needsKey: false,
+      /** This browser's personal key. */
+      userKey() { return userKey; },
 
-      /** Checks a key against the server and remembers it in this browser. Resolves true if it works. */
+      /** Switches to another personal key (from another device) and loads its
+       *  list. Throws on a malformed key. */
       async useKey(key) {
-        const r = await fetch('/api/views', { headers: { 'X-Edit-Key': key } });
-        if (r.status === 429) throw new Error('För många fel försök, vänta en minut');
-        if (!r.ok) return false;
+        key = String(key || '').trim();
+        if (!KEY_RE.test(key)) throw new Error('Nyckeln ska vara minst 20 tecken: bokstäver, siffror, - eller _.');
+        await window.Favs.flush().catch(() => {});
+        const prev = userKey;
+        userKey = key;
+        try {
+          cache = await api('GET', '/api/views');
+        } catch (e) {
+          userKey = prev;
+          throw e;
+        }
         try { localStorage.setItem(KEY_STORAGE, key); } catch (_) {}
-        cache = await r.json();
-        window.Favs.needsKey = false;
         window.Favs.loadError = null;
-        return true;
-      },
-
-      /** Forgets the key in this browser. */
-      forgetKey() {
-        try { localStorage.removeItem(KEY_STORAGE); } catch (_) {}
+        return cache.length;
       },
 
       /** Resolves when all changes are saved; rejects if one failed. */

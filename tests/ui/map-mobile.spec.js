@@ -1,6 +1,6 @@
 // @ts-check
 // The map page on a phone: zoomed to the stop, departures under the map.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./helpers');
 
 const STOP = { lat: 59.298, lon: 17.997 };
 // One bus close to the stop, the rest spread out along the line (3-9 km away).

@@ -40,28 +40,38 @@ sites.
 The Carto key is sent to the browser by design, because tile requests carry it.
 Restrict it to your hostnames in the Carto dashboard.
 
-## Saved views and the edit key
+## Saved views are personal
 
 Saved views are stored in `data/views.json` on the server. They hold stop
-names, lines and the names you give them, nothing about visitors. Together
-they hint at where you live and travel, so don't leave them open.
+names, lines and the names you give them, nothing about visitors.
 
-Set `EDIT_KEY` in `.env` to a long random value:
+Each browser makes a random **personal key** the first time it opens the app
+and keeps it in its own storage. Every view belongs to the key that saved it
+(the server stores only a hash of the key):
 
-```
-node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"
-```
-
-With a key set:
-
-- The hub asks for the key once per browser and keeps it in that browser.
-- Listing, creating, changing and deleting views need the key
-  (`X-Edit-Key` header on `/api/views`).
+- The hub only lists the views of this browser's key. Other visitors see
+  their own list, or an empty one.
+- Only the same key can change or delete a view.
+- To see your list on another device, copy the key from **Din nyckel** at the
+  bottom of the hub and enter it on the other device.
 - View links stay open: `/v/<id>`, `/v/<id>/image.png` and
   `/api/views/<id>/state`. The ids are random, so a stranger can't guess them,
   and Home Assistant and ESP screens need no key.
-- After 20 wrong keys in a minute the server refuses key checks for the rest
-  of that minute.
+- Each key can hold 100 views and the server 5,000 in all.
 
-Without `EDIT_KEY` anyone who can reach the app can see and edit every view.
-The server says which mode it runs in when it starts.
+If every device loses the key, the list can't be shown again, but the view
+links keep working.
+
+### Moving views from before personal lists
+
+Views saved before this change have no owner and show up in no list. Move
+them to one key with the app stopped:
+
+```sh
+docker compose stop
+docker compose run --rm sl-departures node scripts/claim-views.js
+docker compose up -d
+```
+
+It prints a new key (or pass your own as an argument). Enter it under
+**Din nyckel** on each of your devices.
