@@ -481,6 +481,8 @@
     }
 
     map.setView([lat, lon], 15);
+    // The map's box changes when a phone turns or the layout stacks.
+    if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('map'));
     loadRoute();
   }
 
@@ -786,6 +788,28 @@
     return results.flat();
   }
 
+  // ── Initial zoom: the stop in the middle, with the nearest buses ─────────
+  // Fitting every bus on the line zooms out to the whole city (worst on a
+  // phone), so only the closest few within a few km decide the zoom.
+  const FIT_NEAREST = 3;
+  const FIT_MAX_KM = 4;
+  function fitToStop(stopLat, stopLon, vehicles) {
+    const near = vehicles
+      .map(v => ({ v, d: haversineKm(v.lat, v.lon, stopLat, stopLon) }))
+      .filter(x => x.d <= FIT_MAX_KM)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, FIT_NEAREST);
+    if (!near.length) return; // keep the default view of the stop
+    // Mirror each bus around the stop so the stop stays centred.
+    const bounds = L.latLngBounds([[stopLat, stopLon]]);
+    near.forEach(({ v }) => {
+      bounds.extend([v.lat, v.lon]);
+      bounds.extend([2 * stopLat - v.lat, 2 * stopLon - v.lon]);
+    });
+    const zoom = Math.max(13, Math.min(16, map.getBoundsZoom(bounds.pad(0.15))));
+    map.setView([stopLat, stopLon], zoom);
+  }
+
   // ── Load vehicle positions ────────────────────────────────────────────────
   async function loadVehicles() {
     if (!config.hasVehicleTracking || !vehicleLayer) return;
@@ -853,11 +877,9 @@
         });
       }
 
-      // Auto-fit map to show stop + all tracked buses on first successful load
+      // On first load, zoom to the stop and the nearest buses, not the whole line
       if (!initialFitDone && vehicles.length > 0 && stopLat && stopLon && map) {
-        const bounds = L.latLngBounds([[stopLat, stopLon]]);
-        vehicles.forEach(v => bounds.extend([v.lat, v.lon]));
-        map.fitBounds(bounds.pad(0.2), { maxZoom: 16 });
+        fitToStop(stopLat, stopLon, vehicles);
         initialFitDone = true;
       }
 

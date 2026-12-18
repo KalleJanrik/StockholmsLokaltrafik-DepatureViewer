@@ -49,6 +49,23 @@ html.size-xs .departure { padding: 4px 8px; }
 /* Narrow: the map gets the whole width. */
 html.narrow #departures-panel { display: none; }
 
+/* Stacked (a phone held upright): map on top, departures below it, and the
+   stop name on its own line so the buttons can't squeeze it away. */
+html.stacked #main { flex-direction: column; }
+html.stacked #map { flex: 1 1 55%; min-height: 0; }
+html.stacked #departures-panel,
+html.kiosk.stacked #departures-panel {
+  display: flex;
+  width: auto;
+  flex: 0 1 45%;
+  min-height: 0;
+  border-left: none;
+  border-top: 1px solid #2a2d3a;
+}
+html.stacked #panel-toggle { display: none; }
+html.stacked #topbar { flex-wrap: wrap; row-gap: 8px; }
+html.stacked #stop-name { flex-basis: 100%; }
+
 /* ── Kiosk: a wall tablet or a screen ──────────────────────────────────────── */
 html.kiosk {
   /* Scales every rem with the screen: ~16 px on a phone, ~42 px on a 1080p TV. */
