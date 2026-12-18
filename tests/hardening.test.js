@@ -62,3 +62,34 @@ describe('input checks and rate limits', () => {
     expect(last.status).toBe(429);
   });
 });
+
+describe('map tiles and debug page', () => {
+  beforeEach(() => fetchMock.resetMocks());
+
+  test('/api/config never sends a tile key', async () => {
+    const res = await request(app).get('/api/config');
+    expect(res.body.cartoApiKey).toBeUndefined();
+    expect(['osm', 'carto-dark']).toContain(res.body.tileStyle);
+  });
+
+  test('tiles are fetched server-side and cached', async () => {
+    fetchMock.mockResponse(() => Promise.resolve({ body: 'PNG', headers: { 'Content-Type': 'image/png' } }));
+    const a = await request(app).get('/tiles/10/550/300.png');
+    expect(a.status).toBe(200);
+    expect(a.headers['content-type']).toBe('image/png');
+    const b = await request(app).get('/tiles/10/550/300.png');
+    expect(b.status).toBe(200);
+    expect(fetchMock.mock.calls.length).toBe(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://tile.openstreetmap.org/10/550/300.png');
+  });
+
+  test('rejects tiles outside the map', async () => {
+    expect((await request(app).get('/tiles/20/1/1.png')).status).toBe(400);
+    expect((await request(app).get('/tiles/2/4/0.png')).status).toBe(400);
+    expect((await request(app).get('/tiles/2/a/0.png')).status).toBe(400);
+  });
+
+  test('the vehicle debug page is off unless ENABLE_DEBUG=1', async () => {
+    expect((await request(app).get('/api/vehicles/debug')).status).toBe(404);
+  });
+});
