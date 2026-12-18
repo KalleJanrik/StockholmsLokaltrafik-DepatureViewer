@@ -43,8 +43,12 @@ if (typeof module !== 'undefined' && module.exports) {
     let cache = [];
     const inflight = new Set();
 
+    // View ids double as the secret in view links (/v/<id>), so make them
+    // unguessable: 16 random characters, about 80 bits.
     function newId() {
-      return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      return Array.from(bytes, b => chars[b % 36]).join('');
     }
 
     // Edit key (when the server has EDIT_KEY set). Kept in this browser only.
