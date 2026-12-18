@@ -26,6 +26,44 @@ app.use((req, res, next) => {
   });
   next();
 });
+// Behind a reverse proxy, set TRUST_PROXY (e.g. 1 = one proxy hop) so the
+// rate limits below see each visitor's own address instead of the proxy's.
+if (process.env.TRUST_PROXY) {
+  const v = process.env.TRUST_PROXY;
+  app.set('trust proxy', /^\d+$/.test(v) ? parseInt(v, 10) : v === 'true' ? true : v);
+}
+
+// Simple fixed-window rate limit per client address, kept in memory. Stops one
+// client from hammering SL through this server or keeping the Pi busy
+// rendering board pictures. Limits are generous for dashboards and screens.
+function rateLimit(name, max, windowMs = 60_000) {
+  const hits = new Map();
+  setInterval(() => hits.clear(), windowMs).unref();
+  return (req, res, next) => {
+    const key = req.ip || 'unknown';
+    const n = (hits.get(key) || 0) + 1;
+    hits.set(key, n);
+    if (n > max) {
+      return res.status(429).set('Retry-After', String(Math.ceil(windowMs / 1000)))
+        .json({ error: `Too many requests (${name}), try again in a minute` });
+    }
+    next();
+  };
+}
+app.use('/api', rateLimit('api', Number(process.env.RATE_LIMIT_API) || 300));
+const imageLimit = rateLimit('image', Number(process.env.RATE_LIMIT_IMAGE) || 60);
+
+// Stop ids go into SL request paths, so only accept plain numbers.
+app.use('/api', (req, res, next) => {
+  for (const k of ['siteId', 'fromSiteId', 'toSiteId']) {
+    const v = req.query[k];
+    if (v !== undefined && !(typeof v === 'string' && /^\d{1,12}$/.test(v))) {
+      return res.status(400).json({ error: `Invalid ${k}` });
+    }
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 // Leaflet is served from our own server instead of a CDN, so visitors' browsers
 // don't contact a third party just to load the map library.
@@ -900,7 +938,7 @@ app.get('/api/views/:id/state', async (req, res) => {
   }
 });
 
-app.get('/v/:id/image.:ext(png|jpg|jpeg)', async (req, res) => {
+app.get('/v/:id/image.:ext(png|jpg|jpeg)', imageLimit, async (req, res) => {
   const view = views.get(req.params.id);
   if (!view) return res.status(404).json({ error: 'View not found' });
   const opts = parseImageOptions(req.query);

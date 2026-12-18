@@ -15,6 +15,14 @@ API keys safe, and what it still sends to other services.
   the page in an iframe.
 - **Headers.** `Referrer-Policy: strict-origin`, `X-Content-Type-Options:
   nosniff` and a restrictive `Permissions-Policy` are sent on every response.
+- **Rate limits.** Each client gets 300 API requests and 60 board pictures a
+  minute (`RATE_LIMIT_API`, `RATE_LIMIT_IMAGE`), so nobody can use the app to
+  hammer SL or keep the Pi busy rendering. Behind a reverse proxy, set
+  `TRUST_PROXY=1` so the limits see each visitor's address instead of the
+  proxy's. Without it, all internet visitors share one limit, which still
+  works for a personal site.
+- **Input checks.** Stop ids must be plain numbers before they go into an SL
+  request.
 - **The server keeps no visitor log.** It does not log IP addresses, set
   cookies or use analytics. Your reverse proxy may log requests; check its
   settings if that matters to you.
