@@ -1,7 +1,6 @@
 require('dotenv').config();
 const express = require('express');
 const fetch = require('node-fetch');
-const cors = require('cors');
 const GtfsRealtimeBindings = require('gtfs-realtime-bindings');
 const path = require('path');
 const fs = require('fs');
@@ -10,8 +9,32 @@ const { viewPath } = require('./public/favorites');
 const { departuresState, journeyState, parseImageOptions, renderBoard } = require('./screen');
 
 const app = express();
-app.use(cors());
+app.disable('x-powered-by');
+
+// The app is reachable from the internet, so send a few protective headers.
+// Referrer-Policy keeps the page URL (which holds the stop you look at) away
+// from the map tile servers; they only see the site's origin.
+// No CORS: Home Assistant and ESP screens fetch server-side or in an iframe,
+// so no other website needs to call this API from a browser.
+app.use((req, res, next) => {
+  res.set({
+    'Referrer-Policy': 'strict-origin',
+    'X-Content-Type-Options': 'nosniff',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+  });
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
+// Leaflet is served from our own server instead of a CDN, so visitors' browsers
+// don't contact a third party just to load the map library.
+app.use('/vendor/leaflet', express.static(path.dirname(require.resolve('leaflet/dist/leaflet.js')), { maxAge: '7d' }));
+
+// Upstream URLs carry the Trafiklab keys as ?key=…, and fetch errors quote the
+// URL. Strip keys before an error message is logged or sent to a browser.
+function safeMessage(err) {
+  return String(err?.message ?? err ?? 'Error').replace(/([?&](?:key|api_key|token)=)[^&\s"']+/gi, '$1***');
+}
 
 // Caches and saved views live here (a Docker volume in production).
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -271,7 +294,7 @@ async function buildStaticLookup() {
       }
     }
   } catch (err) {
-    console.warn(`[GTFS static] Failed: ${err.message} — OSM proximity filter remains active`);
+    console.warn(`[GTFS static] Failed: ${safeMessage(err)} — OSM proximity filter remains active`);
   } finally {
     gtfsLoading = false;
   }
@@ -453,7 +476,7 @@ app.put('/api/views/:id', jsonBody, (req, res) => {
     const { view, created } = views.put(req.params.id, req.body);
     res.status(created ? 201 : 200).json(view);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: safeMessage(err) });
   }
 });
 
@@ -467,7 +490,7 @@ app.post('/api/views/import', jsonBody, (req, res) => {
   try {
     res.json({ added: views.import(req.body) });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: safeMessage(err) });
   }
 });
 
@@ -537,7 +560,7 @@ app.get('/api/site', async (req, res) => {
     if (!site) return res.status(404).json({ error: `Site ${siteId} not found` });
     res.json(site);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeMessage(err) });
   }
 });
 
@@ -575,7 +598,7 @@ app.get('/api/departures', async (req, res) => {
 
     res.json(deps.slice(0, 5));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeMessage(err) });
   }
 });
 
@@ -602,7 +625,7 @@ app.get('/api/vehicles', async (req, res) => {
     const vehicles = (!showAll && line) ? all.filter(v => matchesLine(v, line, directionId)) : all;
     res.json({ vehicles, total: all.length, routePointCount: routeCache.get(line)?.points?.length ?? 0 });
   } catch (err) {
-    res.status(500).json({ error: err.message, vehicles: [] });
+    res.status(500).json({ error: safeMessage(err), vehicles: [] });
   }
 });
 
@@ -622,7 +645,7 @@ app.get('/api/vehicles/debug', async (req, res) => {
       matchedSample: matched.slice(0, 5),
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeMessage(err) });
   }
 });
 
@@ -639,7 +662,7 @@ app.get('/api/search', async (req, res) => {
       .map(s => ({ id: s.id, name: s.name }));
     res.json(matches);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeMessage(err) });
   }
 });
 
@@ -689,7 +712,7 @@ app.get('/api/stop-info', async (req, res) => {
 
     res.json({ siteId, name: stopName || null, lines });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeMessage(err) });
   }
 });
 
@@ -793,7 +816,7 @@ app.get('/api/journey', async (req, res) => {
   try {
     res.json(await getJourneys(fromSiteId, req.query.toSiteId));
   } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: safeMessage(err) });
   }
 });
 
@@ -807,8 +830,8 @@ app.get('/api/stop-departures', async (req, res) => {
       ? parseInt(req.query.directionCode, 10) : null;
     res.json(await getStopDepartures(siteId, req.query.line, directionCode));
   } catch (e) {
-    console.error('[/api/stop-departures]', e.message);
-    res.status(e.status || 500).json({ error: e.message });
+    console.error('[/api/stop-departures]', safeMessage(e));
+    res.status(e.status || 500).json({ error: safeMessage(e) });
   }
 });
 
@@ -849,7 +872,7 @@ app.get('/api/views/:id/state', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store').json(await loadViewState(view));
   } catch (err) {
-    res.status(err.status && err.status < 500 ? err.status : 502).json({ error: err.message });
+    res.status(err.status && err.status < 500 ? err.status : 502).json({ error: safeMessage(err) });
   }
 });
 
@@ -861,7 +884,7 @@ app.get('/v/:id/image.:ext(png|jpg|jpeg)', async (req, res) => {
   try {
     state = await loadViewState(view);
   } catch (err) {
-    console.warn(`[image] ${view.id}: ${err.message}`);
+    console.warn(`[image] ${view.id}: ${safeMessage(err)}`);
     state = {
       type: view.type,
       title: view.stopName || (view.toName ? `Till ${view.toName}` : view.name) || '',
@@ -875,7 +898,7 @@ app.get('/v/:id/image.:ext(png|jpg|jpeg)', async (req, res) => {
     res.set('Cache-Control', 'no-store').type(jpeg ? 'jpeg' : 'png').send(buf);
   } catch (err) {
     console.error('[image]', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: safeMessage(err) });
   }
 });
 
@@ -893,9 +916,10 @@ if (require.main === module) {
 
     if (TRAFIKLAB_STATIC_KEY) {
       buildStaticLookup()
-        .catch(e => console.warn('[GTFS static] Error:', e.message));
+        .catch(e => console.warn('[GTFS static] Error:', safeMessage(e)));
     }
   });
 }
 
 module.exports = app;
+module.exports.safeMessage = safeMessage;
