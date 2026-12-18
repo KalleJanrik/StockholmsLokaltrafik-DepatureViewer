@@ -7,6 +7,9 @@
  *                      chrome, tighter rows, no scrolling. Set from the window
  *                      size and updated on resize.
  *   narrow             narrower than 480 px (the map hides its side panel).
+ *   stacked            narrow and at least 480 px tall, like a phone held
+ *                      upright: the map puts its departures under the map
+ *                      instead of hiding them.
  *   kiosk              ?kiosk=1: a wall tablet or screen. No buttons, no status
  *                      bar, text that scales with the screen, no scrolling,
  *                      cursor hidden when idle, the screen kept awake, and a
@@ -41,6 +44,7 @@
     root.classList.toggle('size-sm', sm && !kiosk);
     root.classList.toggle('size-xs', xs && !kiosk);
     root.classList.toggle('narrow', w < 480);
+    root.classList.toggle('stacked', w < 480 && h >= 480);
     root.classList.toggle('fit', kiosk || sm);
   }
 
