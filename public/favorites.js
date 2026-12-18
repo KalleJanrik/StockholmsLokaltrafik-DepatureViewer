@@ -47,16 +47,32 @@ if (typeof module !== 'undefined' && module.exports) {
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     }
 
+    // Edit key (when the server has EDIT_KEY set). Kept in this browser only.
+    const KEY_STORAGE = 'sl-edit-key';
+    function editKey() {
+      try { return localStorage.getItem(KEY_STORAGE) || ''; } catch (_) { return ''; }
+    }
+
     async function api(method, url, body) {
+      const headers = {};
+      if (body) headers['Content-Type'] = 'application/json';
+      const key = editKey();
+      if (key) headers['X-Edit-Key'] = key;
       const r = await fetch(url, {
         method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        headers,
         body: body ? JSON.stringify(body) : undefined,
       });
       if (!r.ok) {
         let msg = `HTTP ${r.status}`;
         try { msg = (await r.json()).error || msg; } catch (_) {}
-        throw new Error(msg);
+        if (r.status === 401) {
+          msg = (key ? 'Fel redigeringsnyckel' : 'Redigeringsnyckel krävs') + '. Ange den på startsidan (/hub.html).';
+          if (window.Favs) window.Favs.needsKey = true;
+        }
+        const err = new Error(msg);
+        err.status = r.status;
+        throw err;
       }
       return r.status === 204 ? null : r.json();
     }
@@ -88,6 +104,26 @@ if (typeof module !== 'undefined' && module.exports) {
         console.error('[views] Could not load saved views:', e.message);
         window.Favs.loadError = e.message;
       }),
+
+      /** True when the server asked for an edit key that this browser lacks or got wrong. */
+      needsKey: false,
+
+      /** Checks a key against the server and remembers it in this browser. Resolves true if it works. */
+      async useKey(key) {
+        const r = await fetch('/api/views', { headers: { 'X-Edit-Key': key } });
+        if (r.status === 429) throw new Error('För många fel försök, vänta en minut');
+        if (!r.ok) return false;
+        try { localStorage.setItem(KEY_STORAGE, key); } catch (_) {}
+        cache = await r.json();
+        window.Favs.needsKey = false;
+        window.Favs.loadError = null;
+        return true;
+      },
+
+      /** Forgets the key in this browser. */
+      forgetKey() {
+        try { localStorage.removeItem(KEY_STORAGE); } catch (_) {}
+      },
 
       /** Resolves when all changes are saved; rejects if one failed. */
       async flush() {

@@ -440,6 +440,21 @@
     .confirm-btn.cancel:hover { background: #353850; }
     .confirm-btn.danger { background: #c0392b; color: #fff; }
     .confirm-btn.danger:hover { background: #e74c3c; }
+
+    #key-panel {
+      max-width: 380px; margin: 24px auto; padding: 18px;
+      background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 12px;
+    }
+    #key-panel[hidden] { display: none; }
+    #key-panel .dialog-title { margin-bottom: 4px; }
+    #key-panel form { display: flex; gap: 8px; margin-top: 12px; }
+    #key-input {
+      flex: 1; min-width: 0; font-size: 0.95rem; color: #fff; background: #0f1117;
+      border: 1px solid #2a2d3a; border-radius: 8px; padding: 9px 10px; outline: none;
+    }
+    #key-input:focus { border-color: #1877c8; }
+    #key-submit { flex: 0 0 auto; background: #1877c8; color: #fff; }
+    #key-error { color: #e74c3c; font-size: 0.82rem; margin-top: 8px; min-height: 1em; }
   </style>
 </head>
 <body>
@@ -488,6 +503,17 @@
   </section>
 
   <div id="loading">Laddar vyer…</div>
+
+  <section id="key-panel" hidden aria-labelledby="key-title">
+    <div class="dialog-title" id="key-title">Ange redigeringsnyckel</div>
+    <div class="dialog-sub">Den här servern kräver en nyckel för att visa och ändra sparade vyer.
+      Nyckeln finns i <code>EDIT_KEY</code> i serverns <code>.env</code> och sparas bara i den här webbläsaren.</div>
+    <form id="key-form" autocomplete="off">
+      <input id="key-input" type="password" aria-label="Redigeringsnyckel" autocomplete="current-password" required />
+      <button class="confirm-btn" id="key-submit" type="submit">Lås upp</button>
+    </form>
+    <div id="key-error" role="alert"></div>
+  </section>
 
   <div id="fav-section" hidden>
     <div class="section-header">
@@ -793,7 +819,35 @@ aspect_ratio: 75%</pre>
   // ── Boot ──────────────────────────────────────────────────────────────────
   document.getElementById('ha-yaml-url').textContent = `${location.origin}/v/abc123`;
 
+  function showKeyPanel() {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('key-panel').hidden = false;
+    document.getElementById('key-input').focus();
+  }
+
+  document.getElementById('key-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const input = document.getElementById('key-input');
+    const errBox = document.getElementById('key-error');
+    errBox.textContent = '';
+    try {
+      if (await Favs.useKey(input.value.trim())) {
+        document.getElementById('key-panel').hidden = true;
+        render();
+      } else {
+        errBox.textContent = 'Fel nyckel.';
+        input.select();
+      }
+    } catch (err) {
+      errBox.textContent = err.message;
+    }
+  });
+
   Favs.ready.then(() => {
+    if (Favs.needsKey) {
+      showKeyPanel();
+      return;
+    }
     if (Favs.loadError) {
       document.getElementById('loading').style.display = 'none';
       showError('Kunde inte hämta dina vyer från servern (' + Favs.loadError + '). Ladda om sidan för att försöka igen.');

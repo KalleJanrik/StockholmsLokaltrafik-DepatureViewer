@@ -148,3 +148,4 @@ vite.config.ts.timestamp-*
 .vite/
 # Saved views written by the UI tests
 test-results/ui-data/
+test-results/ui-data-key/

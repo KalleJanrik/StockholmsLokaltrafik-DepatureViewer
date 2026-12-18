@@ -4,6 +4,7 @@ const fetch = require('node-fetch');
 const GtfsRealtimeBindings = require('gtfs-realtime-bindings');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { createViewsStore } = require('./views-store');
 const { viewPath } = require('./public/favorites');
 const { departuresState, journeyState, parseImageOptions, renderBoard } = require('./screen');
@@ -469,9 +470,32 @@ app.get('/api/health', (req, res) => {
 const views = createViewsStore(DATA_DIR);
 const jsonBody = express.json({ limit: '256kb' });
 
-app.get('/api/views', (req, res) => res.json(views.list()));
+// Edit key: when EDIT_KEY is set, listing and changing saved views needs it in
+// the X-Edit-Key header. The view links (/v/<id>, its picture and sensor JSON)
+// stay open, because Home Assistant and ESP screens use them and the ids are
+// random. Without EDIT_KEY everything is open, as on a home network.
+const EDIT_KEY = process.env.EDIT_KEY || '';
+const sha256 = s => crypto.createHash('sha256').update(String(s)).digest();
+const EDIT_KEY_HASH = EDIT_KEY ? sha256(EDIT_KEY) : null;
+const authFailures = { windowStart: 0, count: 0 };
+const AUTH_FAIL_LIMIT = 20; // wrong keys per minute, for all clients together
 
-app.put('/api/views/:id', jsonBody, (req, res) => {
+function requireEditKey(req, res, next) {
+  if (!EDIT_KEY_HASH) return next();
+  const now = Date.now();
+  if (now - authFailures.windowStart > 60_000) { authFailures.windowStart = now; authFailures.count = 0; }
+  if (authFailures.count >= AUTH_FAIL_LIMIT) {
+    return res.status(429).set('Retry-After', '60').json({ error: 'Too many wrong keys, try again in a minute' });
+  }
+  const given = req.get('X-Edit-Key');
+  if (given && crypto.timingSafeEqual(sha256(given), EDIT_KEY_HASH)) return next();
+  if (given) authFailures.count++;
+  res.status(401).json({ error: given ? 'Wrong edit key' : 'Edit key required', editKeyRequired: true });
+}
+
+app.get('/api/views', requireEditKey, (req, res) => res.json(views.list()));
+
+app.put('/api/views/:id', requireEditKey, jsonBody, (req, res) => {
   try {
     const { view, created } = views.put(req.params.id, req.body);
     res.status(created ? 201 : 200).json(view);
@@ -480,13 +504,13 @@ app.put('/api/views/:id', jsonBody, (req, res) => {
   }
 });
 
-app.delete('/api/views/:id', (req, res) => {
+app.delete('/api/views/:id', requireEditKey, (req, res) => {
   if (!views.delete(req.params.id)) return res.status(404).json({ error: 'View not found' });
   res.status(204).end();
 });
 
 // One-time move of views from a browser's old localStorage list.
-app.post('/api/views/import', jsonBody, (req, res) => {
+app.post('/api/views/import', requireEditKey, jsonBody, (req, res) => {
   try {
     res.json({ added: views.import(req.body) });
   } catch (err) {
@@ -910,6 +934,7 @@ if (require.main === module) {
     console.log(`  Stop    : ${SITE_ID}`);
     console.log(`  Line    : ${LINE_DESIGNATION || '(all)'}`);
     console.log(`  Direction: ${DIRECTION_ID >= 0 ? DIRECTION_ID : '(both)'}`);
+    console.log(`  Edit key: ${EDIT_KEY ? 'required for the hub and editing ✓' : 'not set — anyone who can reach the app can edit saved views'}`);
     console.log(`  GTFS-RT : ${TRAFIKLAB_REALTIME_KEY ? 'enabled ✓' : 'disabled — add TRAFIKLAB_REALTIME_KEY to .env'}`);
 
     loadRouteDiskCache();

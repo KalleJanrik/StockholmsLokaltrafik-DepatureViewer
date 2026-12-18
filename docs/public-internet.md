@@ -32,7 +32,28 @@ sites.
 The Carto key is sent to the browser by design, because tile requests carry it.
 Restrict it to your hostnames in the Carto dashboard.
 
-## Saved views
+## Saved views and the edit key
 
 Saved views are stored in `data/views.json` on the server. They hold stop
-names, lines and the names you give them, nothing about visitors.
+names, lines and the names you give them, nothing about visitors. Together
+they hint at where you live and travel, so don't leave them open.
+
+Set `EDIT_KEY` in `.env` to a long random value:
+
+```
+node -e "console.log(require('crypto').randomBytes(18).toString('base64url'))"
+```
+
+With a key set:
+
+- The hub asks for the key once per browser and keeps it in that browser.
+- Listing, creating, changing and deleting views need the key
+  (`X-Edit-Key` header on `/api/views`).
+- View links stay open: `/v/<id>`, `/v/<id>/image.png` and
+  `/api/views/<id>/state`. The ids are random, so a stranger can't guess them,
+  and Home Assistant and ESP screens need no key.
+- After 20 wrong keys in a minute the server refuses key checks for the rest
+  of that minute.
+
+Without `EDIT_KEY` anyone who can reach the app can see and edit every view.
+The server says which mode it runs in when it starts.

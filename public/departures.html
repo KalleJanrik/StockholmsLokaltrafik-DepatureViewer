@@ -8,7 +8,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Avgångstavla</title>
-  <script src="/favorites.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -240,14 +239,6 @@
   // -- Stop name -----------------------------------------------------------
   async function loadStopName() {
     try {
-      // Try favorites first for instant render
-      if (favId) {
-        await Favs.ready;
-        const fav = Favs.get(favId);
-        if (fav && fav.stopName) {
-          document.getElementById('stop-name').textContent = fav.stopName;
-        }
-      }
       if (!siteId) return;
       const r = await fetch(`/api/site?siteId=${encodeURIComponent(siteId)}`);
       if (r.ok) {
