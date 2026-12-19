@@ -17,7 +17,7 @@ hardware.
 | `main`, `sha-abc1234` | Unreleased build of `main` | Testing before a release |
 
 ```
-ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:1.3.0
+ghcr.io/kallejanrik/stockholmslokaltrafik-depatureviewer:1.3.1
 ```
 
 Each release also has a page with notes on
