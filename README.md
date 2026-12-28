@@ -10,6 +10,8 @@ server can feed many dashboard cards.
 - **Departure board** (`/departures.html`, set up via `/departures-setup.html`).
 - **Journey** (`/journey.html`, set up via `/journey-setup.html`): next trips
   from stop A to stop B.
+- **Boats** (`/boats.html`, set up via `/boats-setup.html`): boats to and from an
+  island for the next five days, with the ship's name and when to book.
 
 Data comes from the SL Transport API and SL Journey Planner (no key needed),
 plus Trafiklab GTFS Regional static and realtime feeds for the live map.

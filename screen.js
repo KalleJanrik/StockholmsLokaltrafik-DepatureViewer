@@ -137,6 +137,55 @@ function journeyState(view, data, now = new Date()) {
   return finish(state, rows.slice(0, MAX_ROWS), 'Inga resor');
 }
 
+// Boats can be days away, so later days get a date: "17:00", "ons 11:55", "8 jan 11:55".
+function boatTime(iso, now) {
+  const d = new Date(iso);
+  const day = x => x.toLocaleDateString('sv-SE', { timeZone: TZ });
+  if (day(d) === day(now)) return fmtClock(d);
+  const near = d - now < 6 * 86400_000;
+  const opts = near ? { weekday: 'short' } : { day: 'numeric', month: 'short' };
+  return `${d.toLocaleDateString('sv-SE', { ...opts, timeZone: TZ }).replace('.', '')} ${fmtClock(d)}`;
+}
+
+/** Island view: the next boats in both directions, in the order they leave. */
+function boatsState(view, data, now = new Date()) {
+  const state = baseState(view, now);
+  const island = data?.island?.name || view.islandName || '';
+  state.name = view.name || island || 'Båtar';
+  state.title = island || state.name;
+  const rows = ['to', 'from'].flatMap(direction => (data?.[direction] || []).map(t => {
+    const minutes = minutesUntil(t.departure, now);
+    const display = t.cancelled ? 'Inställd'
+      : t.underway ? `Framme ${fmtClock(new Date(t.arrival))}`
+      : minutes >= 60 ? boatTime(t.departure, now)
+      : displayTime(minutes, t.departure, false);
+    const destination = `${direction === 'to' ? 'Till' : 'Från'} ${island}`;
+    return {
+      line: t.label,
+      destination,
+      direction,
+      vessel: t.vessel,
+      color: t.color,
+      minutes,
+      time: fmtClock(new Date(t.departure)),
+      departure: t.departure,
+      arrival: t.arrival,
+      underway: t.underway,
+      bookBefore: t.booking?.deadline || null,
+      bookingRequired: !!t.booking,
+      display,
+      cancelled: t.cancelled,
+      text: `${direction === 'to' ? `${t.label} → ${island}` : `${island} → ${t.label}`} · ${display}`,
+    };
+  })).sort((a, b) => Date.parse(a.departure) - Date.parse(b.departure));
+  finish(state, rows.slice(0, MAX_ROWS), 'Inga båtar');
+  // "Next" means the next one you can still catch, not one already on its way.
+  const next = rows.find(r => !r.cancelled && !r.underway);
+  state.state = next ? Math.max(0, next.minutes) : null;
+  state.summary = next ? next.text : 'Inga båtar';
+  return state;
+}
+
 // ── Picture ───────────────────────────────────────────────────────────────────
 
 const THEMES = {
@@ -363,4 +412,4 @@ function encode(img, format) {
   });
 }
 
-module.exports = { departuresState, journeyState, parseImageOptions, renderBoard, displayTime };
+module.exports = { departuresState, journeyState, boatsState, parseImageOptions, renderBoard, displayTime };

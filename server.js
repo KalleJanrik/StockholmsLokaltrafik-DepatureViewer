@@ -6,7 +6,8 @@ const path = require('path');
 const fs = require('fs');
 const { createViewsStore, ownerOf, USER_KEY_RE } = require('./views-store');
 const { viewPath } = require('./public/favorites');
-const { departuresState, journeyState, parseImageOptions, renderBoard } = require('./screen');
+const { parsePiers, getBoats } = require('./boats');
+const { departuresState, journeyState, boatsState, parseImageOptions, renderBoard } = require('./screen');
 
 const app = express();
 app.disable('x-powered-by');
@@ -54,7 +55,7 @@ const imageLimit = rateLimit('image', Number(process.env.RATE_LIMIT_IMAGE) || 60
 
 // Stop ids go into SL request paths, so only accept plain numbers.
 app.use('/api', (req, res, next) => {
-  for (const k of ['siteId', 'fromSiteId', 'toSiteId']) {
+  for (const k of ['siteId', 'fromSiteId', 'toSiteId', 'islandId']) {
     const v = req.query[k];
     if (v !== undefined && !(typeof v === 'string' && /^\d{1,12}$/.test(v))) {
       return res.status(400).json({ error: `Invalid ${k}` });
@@ -924,6 +925,53 @@ app.get('/api/journey', async (req, res) => {
   }
 });
 
+// ── /api/boats ────────────────────────────────────────────────────────────────
+// Boats to and from an island. Query params: islandId, piers ("8400:Dalarö,301:Stockholm").
+// One view needs several SL searches, so answers are shared for a minute, or
+// ten when no boat leaves within three hours.
+const BOATS_CACHE_MAX = 200;
+const boatsCache = new Map(); // "island|piers" → { until, promise }
+
+function loadBoats(islandId, rawPiers) {
+  const piers = parsePiers(rawPiers);
+  if (!/^\d{1,12}$/.test(String(islandId || '')) || !piers) throw httpError(400, 'islandId and piers required');
+  const key = `${islandId}|${JSON.stringify(piers)}`;
+  const hit = boatsCache.get(key);
+  if (hit && Date.now() < hit.until) return hit.promise;
+
+  const entry = { until: Date.now() + 60_000 };
+  entry.promise = (async () => {
+    // The stop list is only needed for the name, so a failure there is no reason to show no boats.
+    const sites = await getSites().catch(() => null);
+    const island = sites?.find(s => String(s.id) === String(islandId));
+    if (sites && !island) throw httpError(404, `Stop ${islandId} not found`);
+    const data = await getBoats({
+      base: SL_JP_BASE, stopId: toJpStopId, islandId, piers,
+      fetchJson: async url => {
+        const r = await fetch(url, { timeout: 15_000 });
+        if (!r.ok) throw new Error(`SL Journey Planner HTTP ${r.status}`);
+        return r.json();
+      },
+    });
+    const soon = [...data.to, ...data.from].some(t => Date.parse(t.departure) < Date.now() + 3 * 3600_000);
+    if (!soon && !data.piers.some(p => p.failed)) entry.until = Date.now() + 600_000;
+    return { island: { id: String(islandId), name: island?.name || data.to[0]?.to || data.from[0]?.from || '' }, ...data };
+  })();
+  entry.promise.catch(() => { if (boatsCache.get(key) === entry) boatsCache.delete(key); });
+  boatsCache.delete(key);
+  boatsCache.set(key, entry);
+  if (boatsCache.size > BOATS_CACHE_MAX) boatsCache.delete(boatsCache.keys().next().value);
+  return entry.promise;
+}
+
+app.get('/api/boats', async (req, res) => {
+  try {
+    res.json(await loadBoats(req.query.islandId, req.query.piers));
+  } catch (err) {
+    res.status(err.status || 502).json({ error: safeMessage(err) });
+  }
+});
+
 // ── /api/stop-departures ──────────────────────────────────────────────────────
 // Returns next departures from a stop. No API key needed.
 // Query params: siteId, line (optional, supports "188:1,194:2" encoding), directionCode
@@ -956,6 +1004,9 @@ async function loadViewState(view) {
     if (view.type === 'journey') {
       const data = await getJourneys(view.fromId, view.toId);
       return journeyState(view, data, new Date());
+    }
+    if (view.type === 'boats') {
+      return boatsState(view, await loadBoats(view.islandId, view.piers), new Date());
     }
     const lineStr = view.line || (Array.isArray(view.lines) ? view.lines.join(',') : '');
     const deps = await getStopDepartures(view.siteId, lineStr, view.directionCode ?? null);
@@ -991,7 +1042,7 @@ app.get('/v/:id/image.:ext(png|jpg|jpeg)', imageLimit, async (req, res) => {
     console.warn(`[image] ${view.id}: ${safeMessage(err)}`);
     state = {
       type: view.type,
-      title: view.stopName || (view.toName ? `Till ${view.toName}` : view.name) || '',
+      title: view.stopName || view.islandName || (view.toName ? `Till ${view.toName}` : view.name) || '',
       error: view.type === 'journey' ? 'Kunde inte hämta resor' : 'Kunde inte hämta avgångar',
       departures: [],
     };

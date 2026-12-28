@@ -29,8 +29,8 @@
   const compact = params.get('compact'); // '1', '0' or null (auto)
   const scale = Math.min(3, Math.max(0.5, parseFloat(params.get('scale')) || 1));
 
-  const ROWS = '.dep-row, .journey, .departure';
-  const LISTS = ['dep-list', 'journey-list', 'panel-body'];
+  const ROWS = '.dep-row, .journey, .departure, .boat';
+  const LISTS = ['dep-list', 'journey-list', 'panel-body', 'boats-to', 'boats-from'];
 
   root.classList.toggle('kiosk', kiosk);
   root.style.setProperty('--display-scale', String(scale));

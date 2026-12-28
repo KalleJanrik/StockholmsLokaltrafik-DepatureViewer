@@ -13,7 +13,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY server.js views-store.js screen.js ./
+COPY server.js views-store.js screen.js boats.js ./
 COPY scripts ./scripts
 COPY public ./public
 
