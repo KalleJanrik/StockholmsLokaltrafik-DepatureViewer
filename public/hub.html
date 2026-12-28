@@ -662,7 +662,7 @@ aspect_ratio: 75%</pre>
 
       let info = '';
       if (type === 'boats') {
-        info += `<div class="info-line">Till och från ${esc(f.islandName || f.islandId)}</div>`;
+        info += `<div class="info-line">${{ to: 'Till', from: 'Från' }[f.direction] || 'Till och från'} ${esc(f.islandName || f.islandId)}</div>`;
         const piers = String(f.piers || '').split(',').map(p => p.split(':')[1]).filter(Boolean);
         info += `<div class="info-line">${esc(piers.join(', '))}</div>`;
       } else if (type === 'journey') {

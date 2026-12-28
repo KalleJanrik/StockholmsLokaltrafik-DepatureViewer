@@ -45,6 +45,12 @@
     }
     html.fit .list { overflow: hidden; }
 
+    /* One direction only: the title says which, so the heading is not needed. */
+    #lists.single, html.fit #lists.single { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .single .direction { border: none !important; }
+    html:not(.size-xs) .single h2 { display: none; }
+    .direction[hidden] { display: none; }
+
     .day { font-size: 0.78rem; font-weight: 600; color: #a3a7bf; padding: 0.55rem 0.9rem 0.1rem; }
     .trip {
       display: grid; grid-template-columns: 4.4rem 1fr auto; column-gap: 0.75rem; align-items: start;
@@ -99,8 +105,8 @@
 </div>
 
 <div id="lists">
-  <section class="direction"><h2 id="title-to">Till ön</h2><div class="list" id="boats-to"><div class="info-msg">Hämtar båtar…</div></div></section>
-  <section class="direction"><h2 id="title-from">Från ön</h2><div class="list" id="boats-from"></div></section>
+  <section class="direction" id="way-to"><h2 id="title-to">Till ön</h2><div class="list" id="boats-to"><div class="info-msg">Hämtar båtar…</div></div></section>
+  <section class="direction" id="way-from"><h2 id="title-from">Från ön</h2><div class="list" id="boats-from"></div></section>
 </div>
 <div id="messages"></div>
 <div id="statusbar"><span>Källa: SL</span><span id="status-right"></span></div>
@@ -109,12 +115,20 @@
   const params = new URLSearchParams(location.search);
   const islandId = params.get('islandId') || '';
   const piers = params.get('piers') || '';
+  const only = ['to', 'from'].includes(params.get('direction')) ? params.get('direction') : null;
+  const ways = only ? [only] : ['to', 'from'];
   const $ = id => document.getElementById(id);
   const TZ = 'Europe/Stockholm';
   let data = null;
 
-  const setupQuery = new URLSearchParams(params.get('favId') ? { favId: params.get('favId') } : { islandId, piers });
+  const setupQuery = new URLSearchParams(params.get('favId') ? { favId: params.get('favId') } : { islandId, piers, ...(only && { direction: only }) });
   $('setup-link').href = '/boats-setup.html?' + setupQuery;
+
+  if (only) {
+    $('lists').classList.add('single');
+    $(only === 'to' ? 'way-from' : 'way-to').hidden = true;
+    $('boats-' + only).innerHTML = '<div class="info-msg">Hämtar båtar…</div>';
+  }
 
   function esc(s) {
     return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -162,12 +176,13 @@
   function render() {
     if (!data) return;
     const island = data.island.name;
-    $('island-name').textContent = island;
-    document.title = `Båtar ${island}`;
+    const title = { to: `Till ${island}`, from: `Från ${island}` }[only];
+    $('island-name').textContent = title || island;
+    document.title = title || `Båtar ${island}`;
     $('title-to').textContent = `Till ${island}`;
     $('title-from').textContent = `Från ${island}`;
 
-    for (const dir of ['to', 'from']) {
+    for (const dir of ways) {
       const open = new Set([...document.querySelectorAll(`#boats-${dir} details[open]`)].map(d => d.closest('.boat').dataset.key));
       let day = '';
       const trips = data[dir].filter(t => Date.parse(t.arrival) > Date.now());
@@ -199,8 +214,8 @@
       if (p.failed) return `<div>${name}: kunde inte hämta alla turer från SL just nu.</div>`;
       if (!p.empty) return '';
       const q = (a, b) => `/journey.html?fromSiteId=${encodeURIComponent(a)}&toSiteId=${encodeURIComponent(b)}`;
-      return `<div>${name}: SL har inga direktbåtar de närmaste dagarna. Med buss och tåg:
-        <a href="${q(p.id, islandId)}">till ${esc(island)}</a> eller <a href="${q(islandId, p.id)}">därifrån</a>.</div>`;
+      const links = { to: `<a href="${q(p.id, islandId)}">till ${esc(island)}</a>`, from: `<a href="${q(islandId, p.id)}">från ${esc(island)}</a>` };
+      return `<div>${name}: SL har inga direktbåtar de närmaste dagarna. Med buss och tåg: ${ways.map(w => links[w]).join(' eller ')}.</div>`;
     }).join('');
   }
 
@@ -214,7 +229,7 @@
       $('status-right').textContent = 'Uppdaterad ' + clock(data.updated);
     } catch (e) {
       // Keep showing the last boats; only say so when there is nothing to show.
-      if (!data) $('boats-to').innerHTML = `<div class="info-msg">Kunde inte hämta båtar. Försöker igen om en minut.<br><small>${esc(e.message)}</small></div>`;
+      if (!data) $('boats-' + ways[0]).innerHTML = `<div class="info-msg">Kunde inte hämta båtar. Försöker igen om en minut.<br><small>${esc(e.message)}</small></div>`;
       $('status-right').textContent = data ? `Kunde inte uppdatera, visar läget ${clock(data.updated)}` : 'Fel vid hämtning';
     }
   }
@@ -224,7 +239,7 @@
     setInterval(load, 60_000);
     setInterval(render, 20_000); // countdowns
   } else {
-    $('boats-to').innerHTML = '<div class="info-msg">Ingen brygga är vald. <a href="/boats-setup.html" style="color:#4dd0e1">Välj brygga</a></div>';
+    $('boats-' + ways[0]).innerHTML = '<div class="info-msg">Ingen brygga är vald. <a href="/boats-setup.html" style="color:#4dd0e1">Välj brygga</a></div>';
   }
 </script>
 </body>

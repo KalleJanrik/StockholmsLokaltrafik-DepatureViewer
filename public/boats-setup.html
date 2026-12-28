@@ -37,6 +37,11 @@
     .plain { background: none; border: none; color: #4dd0e1; font-size: 0.85rem; cursor: pointer; padding: 6px; }
     .pier { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
     .pier span { font-size: 0.92rem; overflow-wrap: anywhere; }
+    .ways { border: none; display: flex; flex-wrap: wrap; gap: 8px; }
+    .ways legend { font-size: 0.98rem; font-weight: 700; color: #fff; margin-bottom: 10px; }
+    .ways label { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #0f1117; border: 1px solid #3a3e54; border-radius: 8px; font-size: 0.92rem; cursor: pointer; }
+    .ways label:has(:checked) { border-color: #4dd0e1; }
+    .ways input { accent-color: #4dd0e1; }
     .save { width: 100%; margin-top: 14px; padding: 13px; background: #1877c8; border: none; border-radius: 8px; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
     .save:hover { background: #1b88e0; }
     .preview { display: block; width: 100%; margin-top: 6px; }
@@ -63,10 +68,19 @@
 
   <section class="card">
     <h2>Var åker du från?</h2>
-    <p class="hint">Vyn visar båtarna åt båda hållen, med en färg och ett namn för varje brygga.</p>
+    <p class="hint">Varje brygga får ett namn och en färg i vyn.</p>
     <div id="piers"></div>
     <input type="text" id="pier-search" aria-label="Lägg till en brygga" placeholder="Lägg till en brygga" autocomplete="off" />
     <div class="results" id="pier-results"></div>
+  </section>
+
+  <section class="card">
+    <fieldset class="ways" id="ways">
+      <legend>Vilket håll ska vyn visa?</legend>
+      <label><input type="radio" name="direction" value="" checked /> Båda hållen</label>
+      <label><input type="radio" name="direction" value="to" /> Bara till ön</label>
+      <label><input type="radio" name="direction" value="from" /> Bara från ön</label>
+    </fieldset>
   </section>
 
   <section class="card">
@@ -130,15 +144,21 @@
   }
 
   function setIsland(s) {
-    const auto = !$('view-name').value || $('view-name').value === autoName();
     island = s;
     $('island-search-wrap').hidden = !!s;
     $('island-chosen').hidden = !s;
     $('island-name').textContent = s ? s.name : '';
-    if (auto) $('view-name').value = autoName();
+    suggestName();
     $('error').textContent = '';
   }
-  const autoName = () => island ? `Båtar ${island.name}` : '';
+  const direction = () => document.querySelector('[name=direction]:checked').value;
+  const autoName = () => island ? Favs.defaultName({ type: 'boats', islandName: island.name, direction: direction() }) : '';
+  // Keep the suggested name in step with the direction until the user writes their own.
+  let suggested = '';
+  $('ways').addEventListener('change', () => suggestName());
+  function suggestName() {
+    if (!$('view-name').value || $('view-name').value === suggested) $('view-name').value = suggested = autoName();
+  }
 
   function renderPiers() {
     $('piers').replaceChildren(...piers.map(p => {
@@ -176,12 +196,12 @@
 
   $('preview-btn').onclick = () => {
     if (($('error').textContent = problem())) return;
-    window.open('/boats.html?' + new URLSearchParams({ islandId: island.id, piers: pierString() }), '_blank');
+    window.open('/boats.html?' + new URLSearchParams({ islandId: island.id, piers: pierString(), ...(direction() && { direction: direction() }) }), '_blank');
   };
 
   $('save-btn').onclick = async () => {
     if (($('error').textContent = problem())) return;
-    const view = { type: 'boats', name: $('view-name').value.trim() || autoName(), islandId: island.id, islandName: island.name, piers: pierString() };
+    const view = { type: 'boats', name: $('view-name').value.trim() || autoName(), islandId: island.id, islandName: island.name, piers: pierString(), direction: direction() };
     try {
       let id = favId;
       if (favId && Favs.get(favId)) Favs.update(favId, view);
@@ -201,7 +221,9 @@
     renderPiers();
     await Favs.ready;
     const fav = favId ? Favs.get(favId) : null;
-    if (fav) { $('page-title').textContent = 'Ändra båtvyn'; $('view-name').value = fav.name || ''; }
+    if (fav) { $('page-title').textContent = 'Ändra båtvyn'; $('view-name').value = fav.name || ''; suggested = Favs.defaultName(fav); }
+    const way = fav ? fav.direction : params.get('direction');
+    if (way === 'to' || way === 'from') document.querySelector(`[name=direction][value=${way}]`).checked = true;
     const id = fav?.islandId || params.get('islandId');
     const saved = fav?.piers || params.get('piers');
     if (saved) {

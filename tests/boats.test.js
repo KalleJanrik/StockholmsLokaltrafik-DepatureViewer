@@ -171,6 +171,16 @@ describe('HTTP', () => {
   });
 });
 
+test('boatsState: a view with one direction shows only those boats, with the ship name', () => {
+  const trip = (departure, vessel) => ({ label: 'Dalarö', color: '#000', vessel, departure, arrival: '2026-12-30T12:00:00Z', underway: false, cancelled: false, booking: null });
+  const data = { island: { name: 'Fiversätraö' }, to: [trip('2026-12-29T16:00:00Z', 'Waxholm II')], from: [trip('2026-12-29T15:30:00Z', 'Vindöga')] };
+  const to = boatsState({ id: 'a', type: 'boats', direction: 'to' }, data, NOW);
+  expect(to).toMatchObject({ title: 'Till Fiversätraö', direction: 'to', state: 60 });
+  expect(to.departures.map(r => r.destination)).toEqual(['Waxholm II']);
+  expect(boatsState({ id: 'a', type: 'boats', direction: 'from' }, data, NOW)).toMatchObject({ title: 'Från Fiversätraö', state: 30 });
+  expect(boatsState({ id: 'a', type: 'boats', direction: '' }, data, NOW).departures).toHaveLength(2);
+});
+
 test('boatsState: later days get a weekday, and "next" skips a boat already under way', () => {
   const trip = (departure, arrival, extra) => ({ label: 'Dalarö', color: '#000', departure, arrival, underway: false, cancelled: false, booking: null, ...extra });
   const state = boatsState({ id: 'a', type: 'boats' }, { island: { name: 'Fiversätraö' },

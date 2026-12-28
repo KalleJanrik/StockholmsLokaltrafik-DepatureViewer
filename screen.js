@@ -147,19 +147,23 @@ function boatTime(iso, now) {
   return `${d.toLocaleDateString('sv-SE', { ...opts, timeZone: TZ }).replace('.', '')} ${fmtClock(d)}`;
 }
 
-/** Island view: the next boats in both directions, in the order they leave. */
+/** Island view: the next boats, in the order they leave. `view.direction` ('to' or 'from') keeps one way only. */
 function boatsState(view, data, now = new Date()) {
   const state = baseState(view, now);
   const island = data?.island?.name || view.islandName || '';
   state.name = view.name || island || 'Båtar';
-  state.title = island || state.name;
-  const rows = ['to', 'from'].flatMap(direction => (data?.[direction] || []).map(t => {
+  const only = view.direction === 'to' || view.direction === 'from' ? view.direction : null;
+  const way = direction => `${direction === 'to' ? 'Till' : 'Från'} ${island}`;
+  state.title = island ? (only ? way(only) : island) : state.name;
+  if (only) state.direction = only;
+  const rows = (only ? [only] : ['to', 'from']).flatMap(direction => (data?.[direction] || []).map(t => {
     const minutes = minutesUntil(t.departure, now);
     const display = t.cancelled ? 'Inställd'
       : t.underway ? `Framme ${fmtClock(new Date(t.arrival))}`
       : minutes >= 60 ? boatTime(t.departure, now)
       : displayTime(minutes, t.departure, false);
-    const destination = `${direction === 'to' ? 'Till' : 'Från'} ${island}`;
+    // The title already says which way when only one is shown, so name the ship instead.
+    const destination = only ? (t.vessel || way(direction)) : way(direction);
     return {
       line: t.label,
       destination,

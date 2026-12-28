@@ -62,3 +62,29 @@ test('create the view from the hub, then edit it', async ({ page, request }) => 
   const [view] = await (await request.get('/api/views')).json();
   expect(view.piers).toBe('8400:Dalarö');
 });
+
+test('a view for one direction: set up, saved and shown on its own', async ({ page, request }) => {
+  await clearViews(request);
+  await page.route('**/api/search**', r => r.fulfill({ json: [{ id: 228, name: 'Fiversätraö' }] }));
+  await page.route('**/api/boats**', r => r.fulfill({ json: DATA }));
+  await page.goto('/boats-setup.html');
+  await page.fill('#island-search', 'Fivers');
+  await page.click('.result-item');
+  await expect(page.locator('#view-name')).toHaveValue('Båtar Fiversätraö');
+  await page.getByLabel('Bara från ön').check();
+  await expect(page.locator('#view-name')).toHaveValue('Båtar från Fiversätraö');
+  await page.click('#save-btn');
+  await expect(page.locator('.card-info')).toContainText('Från Fiversätraö');
+  const [view] = await (await request.get('/api/views')).json();
+
+  await page.setViewportSize({ width: 360, height: 320 });
+  await page.goto(`/v/${view.id}`);
+  await expect(page.locator('#island-name')).toHaveText('Från Fiversätraö');
+  await expect(page.locator('#boats-from .boat')).toHaveCount(1);
+  await expect(page.locator('#boats-to')).toBeHidden();
+
+  await page.goto(`/boats-setup.html?favId=${view.id}`);
+  await expect(page.getByLabel('Bara från ön')).toBeChecked();
+  await page.getByLabel('Båda hållen').check();
+  await expect(page.locator('#view-name')).toHaveValue('Båtar Fiversätraö');
+});

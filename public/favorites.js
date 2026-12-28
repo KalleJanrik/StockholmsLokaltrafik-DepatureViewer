@@ -33,7 +33,9 @@ function slViewPath(fav) {
     return '/departures.html?' + p.toString();
   }
   if (fav.type === 'boats') {
-    const p = new URLSearchParams({ islandId: fav.islandId, piers: fav.piers || '', favId: fav.id });
+    const p = new URLSearchParams({ islandId: fav.islandId, piers: fav.piers || '' });
+    if (fav.direction) p.set('direction', fav.direction);
+    p.set('favId', fav.id);
     return '/boats.html?' + p.toString();
   }
   return '/hub.html';
@@ -199,7 +201,10 @@ if (typeof module !== 'undefined' && module.exports) {
         if (fav.type === 'departures') {
           return fav.stopName ? (fav.line ? fav.stopName + ' · ' + fav.line : fav.stopName) : 'Avgångstavla';
         }
-        if (fav.type === 'boats') return fav.islandName ? 'Båtar ' + fav.islandName : 'Båtar';
+        if (fav.type === 'boats') {
+          const way = { to: 'till ', from: 'från ' }[fav.direction] || '';
+          return fav.islandName ? 'Båtar ' + way + fav.islandName : 'Båtar';
+        }
         return 'Vy';
       },
     };
