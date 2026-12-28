@@ -180,6 +180,7 @@
     }
     .type-badge.map        { background: rgba(24,119,200,0.2);  color: #60a5fa; }
     .type-badge.journey    { background: rgba(99,102,241,0.2);  color: #a78bfa; }
+    .type-badge.boats      { background: rgba(0,188,212,0.16);  color: #4dd0e1; }
     .type-badge.departures { background: rgba(74,222,128,0.15); color: #4ade80; }
 
     .icon-btn {
@@ -570,6 +571,14 @@
           <div class="opt-best">Bäst för: vägen till jobbet eller skolan</div>
         </div>
       </a>
+      <a href="/boats-setup.html" class="type-option">
+        <div class="type-icon">⛴️</div>
+        <div>
+          <div class="opt-title">Båtar till en ö</div>
+          <div class="opt-desc">Båtarna till och från din brygga, flera dagar framåt, med båtens namn och när du måste boka.</div>
+          <div class="opt-best">Bäst för: skärgården</div>
+        </div>
+      </a>
     </div>
     <button class="dialog-close" onclick="closeDialog('new-overlay')">Avbryt</button>
   </div>
@@ -621,7 +630,7 @@ aspect_ratio: 75%</pre>
 </div>
 
 <script>
-  const TYPE_ICON = { map: '🗺️', departures: '🕒', journey: '🧭' };
+  const TYPE_ICON = { map: '🗺️', departures: '🕒', journey: '🧭', boats: '⛴️' };
   const params = new URLSearchParams(location.search);
   let justSavedId = params.get('saved');
 
@@ -647,12 +656,16 @@ aspect_ratio: 75%</pre>
     count.textContent = `${favs.length} ${favs.length === 1 ? 'vy' : 'vyer'}`;
 
     grid.innerHTML = favs.map(f => {
-      const type = ['map', 'departures', 'journey'].includes(f.type) ? f.type : 'departures';
+      const type = ['map', 'departures', 'journey', 'boats'].includes(f.type) ? f.type : 'departures';
       const name = f.name || Favs.defaultName(f);
       const share = Favs.shareUrl(f);
 
       let info = '';
-      if (type === 'journey') {
+      if (type === 'boats') {
+        info += `<div class="info-line">${{ to: 'Till', from: 'Från' }[f.direction] || 'Till och från'} ${esc(f.islandName || f.islandId)}</div>`;
+        const piers = String(f.piers || '').split(',').map(p => p.split(':')[1]).filter(Boolean);
+        info += `<div class="info-line">${esc(piers.join(', '))}</div>`;
+      } else if (type === 'journey') {
         info += `<div class="info-line">Från ${esc(f.fromName || f.fromId)}</div>`;
         info += `<div class="info-line">Till ${esc(f.toName || f.toId)}</div>`;
       } else {

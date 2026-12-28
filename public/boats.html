@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Båtar</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0f1117; color: #e8eaf0; font-family: 'Segoe UI', system-ui, sans-serif;
+      height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    #topbar {
+      display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.9rem;
+      background: #1a1d27; border-bottom: 1px solid #2a2d3a; flex-shrink: 0;
+    }
+    #island-name {
+      flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 700; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .setup-btn {
+      display: flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+      background: #2a2d3a; border: 1px solid #3a3e54; border-radius: 6px; color: #a3a7bf;
+      text-decoration: none; font-size: 1rem; flex-shrink: 0;
+    }
+    .setup-btn:hover { background: #353850; color: #e8eaf0; }
+
+    /* Two lists: side by side when there is room, else one page to scroll. */
+    #lists { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+    .direction { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    .direction + .direction { border-left: 1px solid #2a2d3a; }
+    .direction h2 { flex-shrink: 0; font-size: 0.95rem; font-weight: 700; color: #4dd0e1; padding: 0.7rem 0.9rem 0.3rem; }
+    .list { flex: 1; min-height: 0; overflow-y: auto; }
+    @media (max-width: 699px) {
+      #lists { display: block; overflow-y: auto; }
+      .direction + .direction { border-left: none; border-top: 6px solid #1a1d27; }
+      .list { overflow: visible; }
+      html.fit #lists { display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; overflow: hidden; }
+      html.fit .direction + .direction { border-top-width: 1px; }
+    }
+    html.fit .list { overflow: hidden; }
+
+    /* One direction only: the title says which, so the heading is not needed. */
+    #lists.single, html.fit #lists.single { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .single .direction { border: none !important; }
+    html:not(.size-xs) .single h2 { display: none; }
+    .direction[hidden] { display: none; }
+
+    .day { font-size: 0.78rem; font-weight: 600; color: #a3a7bf; padding: 0.55rem 0.9rem 0.1rem; }
+    .trip {
+      display: grid; grid-template-columns: 4.4rem 1fr auto; column-gap: 0.75rem; align-items: start;
+      padding: 0.55rem 0.9rem 0.65rem; border-bottom: 1px solid #1e2130;
+    }
+    .time { font-size: 1.45rem; font-weight: 700; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+    .count { font-size: 0.75rem; margin-top: 0.15rem; color: #4ade80; white-space: nowrap; }
+    .was { text-decoration: line-through; color: #a3a7bf; font-size: 0.8rem; font-weight: 400; }
+    .late { color: #f5a623; }
+    .what { min-width: 0; }
+    .label { display: inline-block; font-size: 0.85rem; font-weight: 700; color: #fff; border-radius: 4px; padding: 0.05rem 0.5rem; margin-right: 0.2rem; }
+    .vessel { font-size: 0.85rem; color: #a3a7bf; }
+    .route { font-size: 0.8rem; color: #a3a7bf; margin-top: 0.1rem; }
+    .arrive { text-align: right; font-size: 0.75rem; color: #a3a7bf; }
+    .arrive b { display: block; font-size: 1.1rem; font-weight: 600; color: #c8cce0; font-variant-numeric: tabular-nums; }
+    .booking, .note { font-size: 0.8rem; line-height: 1.4; margin-top: 0.3rem; }
+    .booking { color: #fcd34d; }
+    .booking summary { cursor: pointer; font-weight: 600; }
+    .booking p { color: #c8cce0; margin-top: 0.2rem; }
+    .note { color: #a3a7bf; }
+    .cancelled .time, .cancelled .arrive b { text-decoration: line-through; color: #8b8fa8; }
+    .cancelled .count { color: #f87171; font-weight: 700; }
+
+    .info-msg { padding: 1rem 0.9rem; color: #a3a7bf; font-size: 0.88rem; line-height: 1.45; }
+    #messages:empty { display: none; }
+    #messages { flex-shrink: 0; border-top: 1px solid #2a2d3a; background: #131520; padding: 0.5rem 0.9rem; font-size: 0.8rem; color: #c8cce0; line-height: 1.45; }
+    #messages a { color: #4dd0e1; }
+    #statusbar {
+      flex-shrink: 0; display: flex; justify-content: space-between; padding: 0.25rem 0.9rem;
+      background: #131520; font-size: 0.7rem; color: #8b8fa8;
+    }
+
+    /* Small cards and kiosk screens: only what fits, no extras. */
+    html.fit .route, html.fit .note, html.fit .booking p { display: none; }
+    html.fit #messages { display: none; }
+    html.fit .booking summary { list-style: none; }
+    html.fit .direction h2 { padding: 0.35rem 0.9rem 0; font-size: 0.85rem; }
+    html.fit .day { padding-top: 0.25rem; }
+    html.fit .trip { padding: 0.25rem 0.9rem 0.35rem; }
+    html.fit .time { font-size: 1.2rem; }
+    html.kiosk .direction h2 { font-size: 1rem; padding-top: 0.6rem; }
+  </style>
+  <link rel="stylesheet" href="/display.css" />
+  <script src="/display.js"></script>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="island-name">Båtar</div>
+  <a href="/hub.html" class="setup-btn" title="Mina vyer" aria-label="Mina vyer">⊞</a>
+  <a href="/boats-setup.html" id="setup-link" class="setup-btn" title="Ändra vyn" aria-label="Ändra vyn">⚙</a>
+</div>
+
+<div id="lists">
+  <section class="direction" id="way-to"><h2 id="title-to">Till ön</h2><div class="list" id="boats-to"><div class="info-msg">Hämtar båtar…</div></div></section>
+  <section class="direction" id="way-from"><h2 id="title-from">Från ön</h2><div class="list" id="boats-from"></div></section>
+</div>
+<div id="messages"></div>
+<div id="statusbar"><span>Källa: SL</span><span id="status-right"></span></div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const islandId = params.get('islandId') || '';
+  const piers = params.get('piers') || '';
+  const only = ['to', 'from'].includes(params.get('direction')) ? params.get('direction') : null;
+  const ways = only ? [only] : ['to', 'from'];
+  const $ = id => document.getElementById(id);
+  const TZ = 'Europe/Stockholm';
+  let data = null;
+
+  const setupQuery = new URLSearchParams(params.get('favId') ? { favId: params.get('favId') } : { islandId, piers, ...(only && { direction: only }) });
+  $('setup-link').href = '/boats-setup.html?' + setupQuery;
+
+  if (only) {
+    $('lists').classList.add('single');
+    $(only === 'to' ? 'way-from' : 'way-to').hidden = true;
+    $('boats-' + only).innerHTML = '<div class="info-msg">Hämtar båtar…</div>';
+  }
+
+  function esc(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  const clock = iso => new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  const dayKey = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: TZ });
+
+  function dayName(iso) {
+    const key = dayKey(iso);
+    if (key === dayKey(Date.now())) return 'I dag';
+    // Noon plus a day, so a clock change can't skip or repeat a date.
+    const tomorrow = new Date(dayKey(Date.now()) + 'T12:00:00Z').getTime() + 86400_000;
+    if (key === dayKey(tomorrow)) return 'I morgon';
+    const s = new Date(iso).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
+    return s[0].toUpperCase() + s.slice(1);
+  }
+
+  function countdown(t) {
+    if (t.cancelled) return 'Inställd';
+    if (Date.parse(t.departure) <= Date.now()) return 'På väg';
+    const min = Math.round((Date.parse(t.departure) - Date.now()) / 60000);
+    if (min < 1) return 'Nu';
+    if (min < 60) return `om ${min} min`;
+    if (min < 12 * 60) return `om ${Math.floor(min / 60)} h ${min % 60} min`;
+    return '';
+  }
+
+  // Shows the old time crossed out when the boat is late or early.
+  function timeHtml(actual, planned) {
+    return clock(actual) === clock(planned) ? clock(actual)
+      : `<span class="late">${clock(actual)}</span> <span class="was">${clock(planned)}</span>`;
+  }
+
+  function bookingHtml(t) {
+    if (!t.booking || t.cancelled) return '';
+    let text = 'Måste bokas';
+    if (t.booking.deadline) {
+      const d = t.booking.deadline;
+      const when = dayKey(d) === dayKey(t.departure) ? `kl. ${clock(d)}` : `${dayName(d).toLowerCase()} kl. ${clock(d)}`;
+      text = Date.parse(d) > Date.now() ? `Boka senast ${when}` : `Bokningen stängde ${when}`;
+    }
+    return `<details class="booking"><summary>${esc(text)}</summary><p>${esc(t.booking.text)}</p></details>`;
+  }
+
+  function render() {
+    if (!data) return;
+    const island = data.island.name;
+    const title = { to: `Till ${island}`, from: `Från ${island}` }[only];
+    $('island-name').textContent = title || island;
+    document.title = title || `Båtar ${island}`;
+    $('title-to').textContent = `Till ${island}`;
+    $('title-from').textContent = `Från ${island}`;
+
+    for (const dir of ways) {
+      const open = new Set([...document.querySelectorAll(`#boats-${dir} details[open]`)].map(d => d.closest('.boat').dataset.key));
+      let day = '';
+      const trips = data[dir].filter(t => Date.parse(t.arrival) > Date.now());
+      $('boats-' + dir).innerHTML = trips.map(t => {
+        const heading = dayName(t.departure);
+        const dayHtml = heading === day ? '' : `<div class="day">${esc(heading)}</div>`;
+        day = heading;
+        const also = t.also.map(a => `${a.name} ${clock(a.time)}`).join(', ');
+        const route = `${t.from} → ${t.to}` + (also ? ` · ${also}` : '') + (t.changes ? ` · ${t.changes} byte${t.changes > 1 ? 'n' : ''}` : '');
+        return `<div class="boat" data-key="${esc(t.departurePlanned)}">${dayHtml}
+          <div class="trip${t.cancelled ? ' cancelled' : ''}">
+            <div><div class="time">${timeHtml(t.departure, t.departurePlanned)}</div><div class="count">${countdown(t)}</div></div>
+            <div class="what">
+              <span class="label" style="background:${esc(t.color)}">${esc(t.label)}</span>${t.vessel ? ` <span class="vessel">${esc(t.vessel)}</span>` : ''}
+              <div class="route">${esc(route)}</div>
+              ${bookingHtml(t)}
+              ${t.notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}
+            </div>
+            <div class="arrive">Framme<b>${timeHtml(t.arrival, t.arrivalPlanned)}</b></div>
+          </div></div>`;
+      }).join('') || '<div class="info-msg">SL har inga kommande båtar här.</div>';
+      document.querySelectorAll(`#boats-${dir} .boat`).forEach(b => {
+        if (open.has(b.dataset.key)) b.querySelector('details')?.setAttribute('open', '');
+      });
+    }
+
+    $('messages').innerHTML = data.piers.map(p => {
+      const name = esc(p.label || 'Bryggan');
+      if (p.failed) return `<div>${name}: kunde inte hämta alla turer från SL just nu.</div>`;
+      if (!p.empty) return '';
+      const q = (a, b) => `/journey.html?fromSiteId=${encodeURIComponent(a)}&toSiteId=${encodeURIComponent(b)}`;
+      const links = { to: `<a href="${q(p.id, islandId)}">till ${esc(island)}</a>`, from: `<a href="${q(islandId, p.id)}">från ${esc(island)}</a>` };
+      return `<div>${name}: SL har inga direktbåtar de närmaste dagarna. Med buss och tåg: ${ways.map(w => links[w]).join(' eller ')}.</div>`;
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/boats?' + new URLSearchParams({ islandId, piers }));
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+      data = body;
+      render();
+      $('status-right').textContent = 'Uppdaterad ' + clock(data.updated);
+    } catch (e) {
+      // Keep showing the last boats; only say so when there is nothing to show.
+      if (!data) $('boats-' + ways[0]).innerHTML = `<div class="info-msg">Kunde inte hämta båtar. Försöker igen om en minut.<br><small>${esc(e.message)}</small></div>`;
+      $('status-right').textContent = data ? `Kunde inte uppdatera, visar läget ${clock(data.updated)}` : 'Fel vid hämtning';
+    }
+  }
+
+  if (islandId && piers) {
+    load();
+    setInterval(load, 60_000);
+    setInterval(render, 20_000); // countdowns
+  } else {
+    $('boats-' + ways[0]).innerHTML = '<div class="info-msg">Ingen brygga är vald. <a href="/boats-setup.html" style="color:#4dd0e1">Välj brygga</a></div>';
+  }
+</script>
+</body>
+</html>

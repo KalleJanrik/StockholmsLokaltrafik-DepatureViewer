@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const TYPES = new Set(['map', 'journey', 'departures']);
+const TYPES = new Set(['map', 'journey', 'departures', 'boats']);
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_VIEWS = 5000;      // whole server
 const MAX_PER_OWNER = 100;   // one personal list

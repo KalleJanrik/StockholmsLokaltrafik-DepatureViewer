@@ -10,8 +10,8 @@ as tiles. The viewer gives every saved view two outputs for that:
 | Picture of the board | `/v/<id>/image.png` (or `.jpg`) | Generic Camera → camera tile with *Live picture* |
 | Next departures as JSON | `/api/views/<id>/state` | REST sensor → sensor tiles (works on every panel) |
 
-Both work for departure boards, live maps (their stop's departures) and journey
-views. Copy the links from the hub: open **Fler länkar** on a view's card.
+Both work for departure boards, live maps (their stop's departures), journeys
+and boats to an island. Copy the links from the hub: open **Fler länkar** on a view's card.
 
 Answers from SL are cached for 15 seconds per view, so a camera and a few
 sensors polling the same view only cost SL one request.

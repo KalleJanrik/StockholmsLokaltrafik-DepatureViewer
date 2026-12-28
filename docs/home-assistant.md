@@ -64,7 +64,7 @@ fetched about once a week.
 ## 4. Add views to a dashboard
 
 Open `http://<host>:3000/hub.html` (**Mina vyer**) and create a view: a
-departure board, live map or journey A → B. Saved views are stored on the
+departure board, live map, journey A → B or boats to an island. Saved views are stored on the
 server (`views.json` in the `sl-data` volume), so every browser and dashboard
 sees the same list.
 

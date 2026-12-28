@@ -32,6 +32,12 @@ function slViewPath(fav) {
     p.set('favId', fav.id);
     return '/departures.html?' + p.toString();
   }
+  if (fav.type === 'boats') {
+    const p = new URLSearchParams({ islandId: fav.islandId, piers: fav.piers || '' });
+    if (fav.direction) p.set('direction', fav.direction);
+    p.set('favId', fav.id);
+    return '/boats.html?' + p.toString();
+  }
   return '/hub.html';
 }
 
@@ -175,12 +181,13 @@ if (typeof module !== 'undefined' && module.exports) {
         if (fav.type === 'map')        return `/setup.html?favId=${fav.id}`;
         if (fav.type === 'journey')    return `/journey-setup.html?favId=${fav.id}`;
         if (fav.type === 'departures') return `/departures-setup.html?favId=${fav.id}`;
+        if (fav.type === 'boats')      return `/boats-setup.html?favId=${fav.id}`;
         return '/hub.html';
       },
 
       /* -- Labels ----------------------------------------------------------- */
       typeLabel(type) {
-        return { map: 'Live-karta', departures: 'Avgångstavla', journey: 'Resa A → B' }[type] || 'Vy';
+        return { map: 'Live-karta', departures: 'Avgångstavla', journey: 'Resa A → B', boats: 'Båtar' }[type] || 'Vy';
       },
 
       defaultName(fav) {
@@ -193,6 +200,10 @@ if (typeof module !== 'undefined' && module.exports) {
         }
         if (fav.type === 'departures') {
           return fav.stopName ? (fav.line ? fav.stopName + ' · ' + fav.line : fav.stopName) : 'Avgångstavla';
+        }
+        if (fav.type === 'boats') {
+          const way = { to: 'till ', from: 'från ' }[fav.direction] || '';
+          return fav.islandName ? 'Båtar ' + way + fav.islandName : 'Båtar';
         }
         return 'Vy';
       },

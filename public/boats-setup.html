@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Båtar till en ö · SL Viewer</title>
+  <script src="/favorites.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0f1117; color: #e8eaf0; font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh; padding: 24px 16px 60px;
+    }
+    main { max-width: 540px; margin: 0 auto; }
+    button, input { font-family: inherit; }
+    .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    h1 { font-size: 1.3rem; color: #fff; }
+    .back-link { color: #a3a7bf; text-decoration: none; font-size: 0.85rem; }
+    .intro { color: #a3a7bf; font-size: 0.88rem; line-height: 1.45; margin-bottom: 20px; }
+    .card { background: #1a1d27; border: 1px solid #2a2d3a; border-radius: 12px; padding: 16px 20px 20px; margin-bottom: 10px; }
+    h2 { font-size: 0.98rem; color: #fff; margin-bottom: 4px; }
+    .hint { font-size: 0.82rem; color: #a3a7bf; line-height: 1.45; margin-bottom: 10px; }
+    input[type=text] {
+      width: 100%; background: #0f1117; border: 1px solid #3a3e54; border-radius: 8px;
+      color: #e8eaf0; font-size: 1rem; padding: 10px 14px;
+    }
+    input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #4dd0e1; outline-offset: 1px; }
+    .results { margin-top: 6px; border: 1px solid #2a2d3a; border-radius: 8px; overflow: hidden; }
+    .results:empty { display: none; }
+    .result-item {
+      display: block; width: 100%; padding: 10px 14px; background: none; border: none; border-bottom: 1px solid #22253a;
+      color: #e8eaf0; font-size: 0.92rem; text-align: left; cursor: pointer;
+    }
+    .result-item:hover { background: #22253a; }
+    .none { padding: 10px 14px; font-size: 0.88rem; color: #a3a7bf; }
+    .chosen { display: flex; justify-content: space-between; align-items: center; font-size: 1.05rem; font-weight: 700; }
+    .plain { background: none; border: none; color: #4dd0e1; font-size: 0.85rem; cursor: pointer; padding: 6px; }
+    .pier { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
+    .pier span { font-size: 0.92rem; overflow-wrap: anywhere; }
+    .ways { border: none; display: flex; flex-wrap: wrap; gap: 8px; }
+    .ways legend { font-size: 0.98rem; font-weight: 700; color: #fff; margin-bottom: 10px; }
+    .ways label { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #0f1117; border: 1px solid #3a3e54; border-radius: 8px; font-size: 0.92rem; cursor: pointer; }
+    .ways label:has(:checked) { border-color: #4dd0e1; }
+    .ways input { accent-color: #4dd0e1; }
+    .save { width: 100%; margin-top: 14px; padding: 13px; background: #1877c8; border: none; border-radius: 8px; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
+    .save:hover { background: #1b88e0; }
+    .preview { display: block; width: 100%; margin-top: 6px; }
+    #error { color: #fca5a5; font-size: 0.88rem; margin-top: 10px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="header-top">
+    <h1 id="page-title">Båtar till en ö</h1>
+    <a href="/hub.html" class="back-link">← Mina vyer</a>
+  </div>
+  <p class="intro">Visar båtarna till och från din brygga, flera dagar framåt.</p>
+
+  <section class="card">
+    <h2>Din brygga på ön</h2>
+    <div id="island-search-wrap">
+      <input type="text" id="island-search" aria-label="Sök brygga på ön" placeholder="T.ex. Fiversätraö" autocomplete="off" />
+      <div class="results" id="island-results"></div>
+    </div>
+    <div class="chosen" id="island-chosen" hidden><span id="island-name"></span><button class="plain" id="island-change">Byt</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Var åker du från?</h2>
+    <p class="hint">Varje brygga får ett namn och en färg i vyn.</p>
+    <div id="piers"></div>
+    <input type="text" id="pier-search" aria-label="Lägg till en brygga" placeholder="Lägg till en brygga" autocomplete="off" />
+    <div class="results" id="pier-results"></div>
+  </section>
+
+  <section class="card">
+    <fieldset class="ways" id="ways">
+      <legend>Vilket håll ska vyn visa?</legend>
+      <label><input type="radio" name="direction" value="" checked /> Båda hållen</label>
+      <label><input type="radio" name="direction" value="to" /> Bara till ön</label>
+      <label><input type="radio" name="direction" value="from" /> Bara från ön</label>
+    </fieldset>
+  </section>
+
+  <section class="card">
+    <h2><label for="view-name">Namn på vyn</label></h2>
+    <input type="text" id="view-name" maxlength="80" />
+    <button class="save" id="save-btn">Spara vyn</button>
+    <button class="plain preview" id="preview-btn">Förhandsgranska utan att spara</button>
+    <div id="error" role="alert"></div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const favId = params.get('favId');
+  const MAX_PIERS = 4;
+  let island = null;
+  // SL calls Dalarö's boat pier "Hotellbryggan", which nobody would search for.
+  let piers = [
+    { id: '8400', name: 'Dalarö', label: 'Dalarö' },
+    { id: '301', name: 'Strömkajen, Stockholm', label: 'Stockholm' },
+  ];
+  const KNOWN = Object.fromEntries(piers.map(p => [p.id, p.name]));
+
+  // The label travels inside "id:label,id:label".
+  const cleanLabel = s => s.replace(/[,:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const pierString = () => piers.map(p => `${p.id}:${cleanLabel(p.label) || cleanLabel(p.name)}`).join(',');
+
+  function wireSearch(input, results, onPick) {
+    let timer, latest = 0;
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      const mine = ++latest;
+      if (q.length < 2) { results.replaceChildren(); return; }
+      timer = setTimeout(async () => {
+        let nodes;
+        try {
+          const found = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+          nodes = found.map(s => {
+            const b = document.createElement('button');
+            b.className = 'result-item';
+            b.textContent = s.name;
+            b.onclick = () => { input.value = ''; results.replaceChildren(); onPick({ id: String(s.id), name: s.name }); };
+            return b;
+          });
+        } catch (_) { nodes = null; }
+        if (mine !== latest) return;
+        if (!nodes || !nodes.length) {
+          const d = document.createElement('div');
+          d.className = 'none';
+          d.textContent = nodes ? 'Ingen brygga med det namnet' : 'Kunde inte söka just nu. Försök igen.';
+          nodes = [d];
+        }
+        results.replaceChildren(...nodes);
+      }, 250);
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') results.querySelector('.result-item')?.click();
+    });
+  }
+
+  function setIsland(s) {
+    island = s;
+    $('island-search-wrap').hidden = !!s;
+    $('island-chosen').hidden = !s;
+    $('island-name').textContent = s ? s.name : '';
+    suggestName();
+    $('error').textContent = '';
+  }
+  const direction = () => document.querySelector('[name=direction]:checked').value;
+  const autoName = () => island ? Favs.defaultName({ type: 'boats', islandName: island.name, direction: direction() }) : '';
+  // Keep the suggested name in step with the direction until the user writes their own.
+  let suggested = '';
+  $('ways').addEventListener('change', () => suggestName());
+  function suggestName() {
+    if (!$('view-name').value || $('view-name').value === suggested) $('view-name').value = suggested = autoName();
+  }
+
+  function renderPiers() {
+    $('piers').replaceChildren(...piers.map(p => {
+      const row = document.createElement('div');
+      row.className = 'pier';
+      const name = document.createElement('span');
+      name.textContent = p.name;
+      const label = document.createElement('input');
+      label.type = 'text'; label.value = p.label; label.maxLength = 40;
+      label.setAttribute('aria-label', `Namn i vyn för ${p.name}`);
+      label.oninput = () => { p.label = label.value; };
+      const remove = document.createElement('button');
+      remove.className = 'plain'; remove.textContent = 'Ta bort';
+      remove.setAttribute('aria-label', `Ta bort ${p.name}`);
+      remove.onclick = () => { piers = piers.filter(x => x !== p); renderPiers(); };
+      row.append(name, label, remove);
+      return row;
+    }));
+    $('pier-search').hidden = piers.length >= MAX_PIERS;
+  }
+
+  function problem() {
+    if (!island) return 'Välj din brygga på ön först.';
+    if (!piers.length) return 'Lägg till minst en brygga som du åker från.';
+    if (piers.some(p => p.id === island.id)) return 'Bryggan på ön kan inte också vara bryggan du åker från.';
+    return '';
+  }
+
+  $('island-change').onclick = () => { setIsland(null); $('island-search').focus(); };
+  wireSearch($('island-search'), $('island-results'), setIsland);
+  wireSearch($('pier-search'), $('pier-results'), s => {
+    if (!piers.some(p => p.id === s.id)) piers.push({ id: s.id, name: KNOWN[s.id] || s.name, label: s.name });
+    renderPiers();
+  });
+
+  $('preview-btn').onclick = () => {
+    if (($('error').textContent = problem())) return;
+    window.open('/boats.html?' + new URLSearchParams({ islandId: island.id, piers: pierString(), ...(direction() && { direction: direction() }) }), '_blank');
+  };
+
+  $('save-btn').onclick = async () => {
+    if (($('error').textContent = problem())) return;
+    const view = { type: 'boats', name: $('view-name').value.trim() || autoName(), islandId: island.id, islandName: island.name, piers: pierString(), direction: direction() };
+    try {
+      let id = favId;
+      if (favId && Favs.get(favId)) Favs.update(favId, view);
+      else id = Favs.add(view);
+      await Favs.flush();
+      location.href = '/hub.html?saved=' + encodeURIComponent(id);
+    } catch (e) {
+      $('error').textContent = 'Kunde inte spara: ' + e.message;
+    }
+  };
+
+  const siteName = async id => {
+    try { return (await (await fetch('/api/site?siteId=' + encodeURIComponent(id))).json()).name || null; } catch (_) { return null; }
+  };
+
+  (async function prefill() {
+    renderPiers();
+    await Favs.ready;
+    const fav = favId ? Favs.get(favId) : null;
+    if (fav) { $('page-title').textContent = 'Ändra båtvyn'; $('view-name').value = fav.name || ''; suggested = Favs.defaultName(fav); }
+    const way = fav ? fav.direction : params.get('direction');
+    if (way === 'to' || way === 'from') document.querySelector(`[name=direction][value=${way}]`).checked = true;
+    const id = fav?.islandId || params.get('islandId');
+    const saved = fav?.piers || params.get('piers');
+    if (saved) {
+      piers = await Promise.all(saved.split(',').map(async s => {
+        const [pid, label = ''] = s.split(':');
+        return { id: pid, label, name: KNOWN[pid] || await siteName(pid) || label || `Brygga ${pid}` };
+      }));
+      renderPiers();
+    }
+    if (id && !island) setIsland({ id: String(id), name: fav?.islandName || await siteName(id) || `Brygga ${id}` });
+  })();
+</script>
+</body>
+</html>
