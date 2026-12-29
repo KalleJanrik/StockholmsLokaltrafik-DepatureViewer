@@ -246,7 +246,8 @@
     const day = dayName(t.departure).toLowerCase();
     const wait = countdown(t);
     const when = `${day === 'i dag' ? '' : day + ' '}${clock(t.departure)}${wait ? ` (${wait.toLowerCase()})` : ''}`;
-    const near = data.positions === 'live' && boats.length ? '<small>En båt på samma linje syns på kartan.</small>' : '';
+    const near = boats.some(x => x.departurePlanned === t.departurePlanned && x.direction === t.way) ? '<small>Båten ligger vid bryggan.</small>'
+      : boats.some(x => !x.direction) ? '<small>En båt på samma linje syns på kartan.</small>' : '';
     return `${dot}Nästa båt till ${esc(t.to)} går från ${esc(t.from)} <b>${when}</b>${t.vessel ? ` med ${esc(t.vessel)}` : ''}.${off || near}`;
   }
 

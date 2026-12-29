@@ -7,6 +7,8 @@
 const BOAT_ROUTE_TYPE = 1000;       // GTFS "water transport"; line 19 is also a metro line
 const LOOKAHEAD_MS = 60 * 60_000;   // show a boat on its way to the pier this long before it leaves
 const NEAR_ROUTE_KM = 2;
+const BOARDING_MS = 10 * 60_000;    // a boat at the pier this close to departure is the one to board
+const AT_PIER_KM = 0.4;
 const MATCH_KM = 5;                 // furthest a boat may be from where its trip should be
 
 const rad = d => d * Math.PI / 180;
@@ -59,7 +61,7 @@ function pathBetween(path, a, b) {
   return [a, ...path.slice(from, nearest(b, from) + 1), b];
 }
 
-/** Where a trip should be at `now`: { leg, point }. Null when it isn't under way. */
+/** Where a trip should be at `now`: { leg, point, maxKm }. Null when it is neither under way nor boarding. */
 function expectedPosition(trip, now) {
   let before = null; // the last stop of an earlier leg
   for (const leg of trip.legs) {
@@ -68,13 +70,13 @@ function expectedPosition(trip, now) {
       const here = [stop.lat, stop.lon];
       const leaves = Date.parse(stop.departure || stop.arrival);
       if (now >= leaves) { before = { leg, stop }; continue; }
-      if (!before) return null;
+      if (!before) return leaves - now <= BOARDING_MS ? { leg, point: here, maxKm: AT_PIER_KM } : null;
       const arrives = Date.parse(stop.arrival || stop.departure);
       // At this pier already, or waiting to change boats.
-      if (now >= arrives || before.leg !== leg) return { leg, point: here };
+      if (now >= arrives || before.leg !== leg) return { leg, point: here, maxKm: MATCH_KM };
       const left = Date.parse(before.stop.departure || before.stop.arrival);
       const way = pathBetween(leg.path, [before.stop.lat, before.stop.lon], here);
-      return { leg, point: pointAlong(way, (now - left) / (arrives - left)) };
+      return { leg, point: pointAlong(way, (now - left) / (arrives - left)), maxKm: MATCH_KM };
     }
   }
   return null;
@@ -145,7 +147,7 @@ function boatMap(data, vehicles, now = new Date()) {
     for (const v of near) {
       if (v.lineName !== expected.leg.line) continue;
       const km = distanceKm([v.lat, v.lon], expected.point);
-      if (km <= MATCH_KM) pairs.push({ a, v, km, leg: expected.leg });
+      if (km <= expected.maxKm) pairs.push({ a, v, km, leg: expected.leg });
     }
   }
   const matched = new Map(); // vehicle → pair

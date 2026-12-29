@@ -59,6 +59,13 @@ test('the way back goes through the turn at Mefjärd', () => {
   }
 });
 
+test('a late boat still at the pier is the one to board', () => {
+  const late = { ...BACK, departure: T('16:45'), legs: [leg('Waxholm II', ['Fiversätraö', null, '16:45'], ['Mefjärd', '16:53', null]), BACK.legs[1]] };
+  const [boat] = boatMap(data([], [late]), [vehicle(59.0709, 18.5162, { speed: 0 })], at('16:44')).boats;
+  expect(boat).toMatchObject({ direction: 'from', vessel: 'Waxholm II', nextStop: { name: 'Mefjärd' } });
+  expect(boatMap(data([], [late]), [vehicle(59.08, 18.505)], at('16:44')).boats[0]).not.toHaveProperty('vessel');
+});
+
 test('leaves out the metro, other lines and boats far from the route', () => {
   const feed = [vehicle(59.106, 18.485, { routeType: 1 }), vehicle(59.106, 18.485, { lineName: '20' }), vehicle(59.4, 18.9)];
   expect(boatMap(data(), feed, at('16:22')).boats).toEqual([]);
