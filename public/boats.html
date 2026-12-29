@@ -94,12 +94,14 @@
     html.kiosk .direction h2 { font-size: 1rem; padding-top: 0.6rem; }
   </style>
   <link rel="stylesheet" href="/display.css" />
+  <script src="/boat-format.js"></script>
   <script src="/display.js"></script>
 </head>
 <body>
 
 <div id="topbar">
   <div id="island-name">Båtar</div>
+  <a href="/boat-map.html" id="map-link" class="setup-btn" title="Visa på karta" aria-label="Visa på karta">🗺</a>
   <a href="/hub.html" class="setup-btn" title="Mina vyer" aria-label="Mina vyer">⊞</a>
   <a href="/boats-setup.html" id="setup-link" class="setup-btn" title="Ändra vyn" aria-label="Ändra vyn">⚙</a>
 </div>
@@ -118,59 +120,16 @@
   const only = ['to', 'from'].includes(params.get('direction')) ? params.get('direction') : null;
   const ways = only ? [only] : ['to', 'from'];
   const $ = id => document.getElementById(id);
-  const TZ = 'Europe/Stockholm';
   let data = null;
 
   const setupQuery = new URLSearchParams(params.get('favId') ? { favId: params.get('favId') } : { islandId, piers, ...(only && { direction: only }) });
   $('setup-link').href = '/boats-setup.html?' + setupQuery;
+  $('map-link').href = '/boat-map.html?' + params;
 
   if (only) {
     $('lists').classList.add('single');
     $(only === 'to' ? 'way-from' : 'way-to').hidden = true;
     $('boats-' + only).innerHTML = '<div class="info-msg">Hämtar båtar…</div>';
-  }
-
-  function esc(s) {
-    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  const clock = iso => new Date(iso).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
-  const dayKey = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: TZ });
-
-  function dayName(iso) {
-    const key = dayKey(iso);
-    if (key === dayKey(Date.now())) return 'I dag';
-    // Noon plus a day, so a clock change can't skip or repeat a date.
-    const tomorrow = new Date(dayKey(Date.now()) + 'T12:00:00Z').getTime() + 86400_000;
-    if (key === dayKey(tomorrow)) return 'I morgon';
-    const s = new Date(iso).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
-    return s[0].toUpperCase() + s.slice(1);
-  }
-
-  function countdown(t) {
-    if (t.cancelled) return 'Inställd';
-    if (Date.parse(t.departure) <= Date.now()) return 'På väg';
-    const min = Math.round((Date.parse(t.departure) - Date.now()) / 60000);
-    if (min < 1) return 'Nu';
-    if (min < 60) return `om ${min} min`;
-    if (min < 12 * 60) return `om ${Math.floor(min / 60)} h ${min % 60} min`;
-    return '';
-  }
-
-  // Shows the old time crossed out when the boat is late or early.
-  function timeHtml(actual, planned) {
-    return clock(actual) === clock(planned) ? clock(actual)
-      : `<span class="late">${clock(actual)}</span> <span class="was">${clock(planned)}</span>`;
-  }
-
-  function bookingHtml(t) {
-    if (!t.booking || t.cancelled) return '';
-    let text = 'Måste bokas';
-    if (t.booking.deadline) {
-      const d = t.booking.deadline;
-      const when = dayKey(d) === dayKey(t.departure) ? `kl. ${clock(d)}` : `${dayName(d).toLowerCase()} kl. ${clock(d)}`;
-      text = Date.parse(d) > Date.now() ? `Boka senast ${when}` : `Bokningen stängde ${when}`;
-    }
-    return `<details class="booking"><summary>${esc(text)}</summary><p>${esc(t.booking.text)}</p></details>`;
   }
 
   function render() {

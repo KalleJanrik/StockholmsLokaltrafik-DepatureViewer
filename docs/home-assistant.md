@@ -88,7 +88,9 @@ The view pages adapt to the card they sit in, so pick any `aspect_ratio`:
 - **Small cards** (under about 380 × 340 px): tighter rows, no status bar, and
   only whole rows, no scrolling inside the card.
 - **Tiny cards** (under about 260 × 200 px): only the departures, no top bar.
-- **Narrow cards** (under 480 px wide): the live map drops its side panel.
+- **Narrow cards** (under 480 px wide): the live maps drop their side panel.
+  The boat map keeps a line of text above the map with the boat that is out, or
+  the next one to leave.
 
 Add `?compact=1` to the link to force the small layout, or `?compact=0` to
 keep the normal one.

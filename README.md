@@ -12,9 +12,10 @@ server can feed many dashboard cards.
   from stop A to stop B.
 - **Boats** (`/boats.html`, set up via `/boats-setup.html`): boats to and from an
   island for the next five days, with the ship's name and when to book.
+  As a list or as a live map (`/boat-map.html`) with the boats' positions.
 
 Data comes from the SL Transport API and SL Journey Planner (no key needed),
-plus Trafiklab GTFS Regional static and realtime feeds for the live map.
+plus Trafiklab GTFS Regional static and realtime feeds for the live maps.
 
 ## Run it
 

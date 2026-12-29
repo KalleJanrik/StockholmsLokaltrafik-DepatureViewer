@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Båtkarta</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0f1117; color: #e8eaf0; font-family: 'Segoe UI', system-ui, sans-serif;
+      height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    #topbar {
+      display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0.9rem;
+      background: #1a1d27; border-bottom: 1px solid #2a2d3a; flex-shrink: 0;
+    }
+    #island-name {
+      flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 700; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .setup-btn {
+      display: flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+      background: #2a2d3a; border: 1px solid #3a3e54; border-radius: 6px; color: #a3a7bf;
+      text-decoration: none; font-size: 1rem; flex-shrink: 0;
+    }
+    .setup-btn:hover { background: #353850; color: #e8eaf0; }
+
+    /* What happens right now, in words. Always visible, also on small cards. */
+    #now { flex-shrink: 0; background: #131520; border-bottom: 1px solid #2a2d3a; padding: 0.5rem 0.9rem; font-size: 0.9rem; line-height: 1.4; }
+    #now b { color: #fff; }
+    #now .dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.35rem; }
+    #now small { display: block; font-size: 0.8rem; color: #a3a7bf; }
+
+    #main { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    #map { flex: 1; min-width: 0; background: #1a1d27; }
+    #departures-panel {
+      width: 270px; flex-shrink: 0; background: #1a1d27; border-left: 1px solid #2a2d3a;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    #panel-body { flex: 1; min-height: 0; overflow-y: auto; }
+    .day { font-size: 0.78rem; font-weight: 600; color: #a3a7bf; padding: 0.6rem 0.9rem 0; }
+    .trip { display: grid; grid-template-columns: 3.6rem 1fr; column-gap: 0.6rem; padding: 0.5rem 0.9rem 0.6rem; border-bottom: 1px solid #22253a; }
+    .time { font-size: 1.25rem; font-weight: 700; line-height: 1.15; color: #fff; font-variant-numeric: tabular-nums; }
+    .count { font-size: 0.75rem; color: #4ade80; }
+    .was { text-decoration: line-through; color: #a3a7bf; font-size: 0.75rem; font-weight: 400; }
+    .late { color: #f5a623; }
+    .label { display: inline-block; font-size: 0.82rem; font-weight: 700; color: #fff; border-radius: 4px; padding: 0.05rem 0.45rem; }
+    .sub { font-size: 0.8rem; color: #a3a7bf; margin-top: 0.15rem; }
+    .booking { font-size: 0.8rem; line-height: 1.4; margin-top: 0.2rem; color: #fcd34d; }
+    .booking summary { cursor: pointer; font-weight: 600; }
+    .booking p { color: #c8cce0; }
+    .cancelled .time { text-decoration: line-through; color: #8b8fa8; }
+    .cancelled .count { color: #f87171; font-weight: 700; }
+    .info-msg { padding: 1rem 0.9rem; color: #a3a7bf; font-size: 0.88rem; line-height: 1.45; }
+    #statusbar {
+      flex-shrink: 0; display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0.9rem;
+      background: #131520; font-size: 0.7rem; color: #8b8fa8;
+    }
+
+    .pier-icon { border: 2px solid #fff; border-radius: 50%; }
+    .island-icon { background: #f5c518; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 3px rgba(245,197,24,0.4); }
+    .leaflet-tooltip.name { background: rgba(15,17,23,0.85); color: #e8eaf0; border: none; box-shadow: none; padding: 2px 6px; font-size: 12px; font-weight: 600; }
+    .leaflet-tooltip.boat-name { color: #fff; font-size: 13px; font-weight: 700; }
+    .leaflet-tooltip.name::before { display: none; }
+
+    /* Small cards and kiosk screens */
+    html.size-xs #now small, html.size-xs .leaflet-control-zoom,
+    html.kiosk .leaflet-control-zoom { display: none; }
+    html.size-sm #now { padding: 0.3rem 0.65rem; font-size: 0.82rem; }
+    html.kiosk .leaflet-tooltip.name { font-size: 0.85rem; }
+    html.stacked #island-name { flex-basis: auto; }
+    html.stacked #topbar { flex-wrap: nowrap; }
+  </style>
+  <link rel="stylesheet" href="/display.css" />
+  <script src="/boat-format.js"></script>
+  <script src="/display.js"></script>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="island-name">Båtkarta</div>
+  <a href="/boats.html" id="list-link" class="setup-btn" title="Visa som lista" aria-label="Visa som lista">☰</a>
+  <a href="/hub.html" class="setup-btn" title="Mina vyer" aria-label="Mina vyer">⊞</a>
+  <a href="/boats-setup.html" id="setup-link" class="setup-btn" title="Ändra vyn" aria-label="Ändra vyn">⚙</a>
+</div>
+<div id="now" role="status">Hämtar båtar…</div>
+
+<div id="main">
+  <div id="map"></div>
+  <div id="departures-panel"><div id="panel-body"></div></div>
+</div>
+<div id="statusbar"><span>Källa: SL, Trafiklab</span><span id="status-right"></span></div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const islandId = params.get('islandId') || '';
+  const piers = params.get('piers') || '';
+  const only = ['to', 'from'].includes(params.get('direction')) ? params.get('direction') : null;
+  const ways = only ? [only] : ['to', 'from'];
+  const $ = id => document.getElementById(id);
+  const POLL_LIVE = 15_000;  // while a boat is out or about to leave
+  const POLL_IDLE = 60_000;
+  const OLD_MS = 3 * 60_000; // a position older than this is shown as old
+  let data = null;
+
+  $('setup-link').href = '/boats-setup.html?' + new URLSearchParams(params.get('favId')
+    ? { favId: params.get('favId') } : { islandId, piers, show: 'map', ...(only && { direction: only }) });
+  $('list-link').href = '/boats.html?' + params;
+
+  // ── Map ───────────────────────────────────────────────────────────────────
+  let map, routeLayer, pierLayer, boatLayer;
+  const markers = new Map(); // boat id → marker
+  let drawn = '';        // the routes and piers now on the map
+  let fitted;            // the way the map was last fitted to
+  let moved = false;     // the viewer has moved the map, so leave it alone
+
+  function initMap(tileStyle) {
+    map = L.map('map').setView([59.2, 18.5], 9);
+    const dark = tileStyle === 'carto-dark';
+    const osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    L.tileLayer(dark ? '/tiles/{z}/{x}/{y}{r}.png' : '/tiles/{z}/{x}/{y}.png', {
+      attribution: dark ? `${osm}, © <a href="https://carto.com/">CARTO</a>` : `${osm} contributors`, maxZoom: 19,
+    }).addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
+    pierLayer = L.layerGroup().addTo(map);
+    boatLayer = L.layerGroup().addTo(map);
+
+    const el = $('map');
+    map.on('dragstart', () => { moved = true; });
+    for (const ev of ['wheel', 'dblclick']) el.addEventListener(ev, () => { moved = true; }, { passive: true });
+    el.addEventListener('touchstart', e => { if (e.touches.length > 1) moved = true; }, { passive: true });
+    el.querySelector('.leaflet-control-zoom').addEventListener('click', () => { moved = true; });
+    new ResizeObserver(() => { map.invalidateSize(); if (!moved) { fitted = undefined; draw(); } }).observe(el);
+  }
+
+  // The boat to follow: one that is out, else the next to leave.
+  function currentTrip() {
+    const trips = ways.flatMap(way => data[way].map(t => ({ ...t, way })))
+      .filter(t => !t.cancelled && Date.parse(t.arrival) > Date.now())
+      .sort((a, b) => Date.parse(a.departure) - Date.parse(b.departure));
+    return trips[0] || null;
+  }
+  const isOut = t => Date.parse(t.departure) <= Date.now();
+  // With one direction chosen, a boat known to go the other way is left out.
+  const shownBoats = () => data.boats.filter(b => !b.direction || ways.includes(b.direction));
+  const isOld = b => b.time && Date.now() - Date.parse(b.time) > OLD_MS;
+
+  function boatIcon(b) {
+    const color = isOld(b) ? '#6b7280' : b.color || '#0e7490';
+    return L.divIcon({
+      className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+      html: `<svg viewBox="0 0 30 30" width="30" height="30" style="overflow:visible;filter:drop-shadow(0 1px 4px rgba(0,0,0,.7))">
+        <path transform="rotate(${Number(b.bearing) || 0} 15 15)" d="M15 1 C21 8 22 13 22 27 L8 27 C8 13 9 8 15 1 Z" fill="${esc(color)}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`,
+    });
+  }
+
+  function boatPopup(b) {
+    const knots = Math.round((b.speed || 0) * 1.944);
+    return [
+      `<b>${esc(b.vessel || `Linje ${b.line}`)}</b>`,
+      b.to && `Mot ${esc(b.to)}, framme ${clock(b.arrival)}`,
+      b.nextStop && `Nästa brygga: ${esc(b.nextStop.name)} ${clock(b.nextStop.time)}`,
+      knots ? `${knots} knop` : 'Ligger still',
+      b.time && `Position från ${clock(b.time)}`,
+    ].filter(Boolean).join('<br>');
+  }
+
+  function draw() {
+    if (!map || !data) return;
+    const trip = currentTrip();
+    const way = trip ? trip.route : null;
+
+    // Routes and piers rarely change; leave them (and any open name) alone.
+    const key = JSON.stringify([way, data.island, data.stops, data.routes.length]);
+    if (key !== drawn) {
+      drawn = key;
+      routeLayer.clearLayers();
+      pierLayer.clearLayers();
+      data.routes.forEach((r, i) => {
+        if (i !== way && ways.includes(r.direction)) L.polyline(r.path, { color: r.color, weight: 3, opacity: 0.35, interactive: false }).addTo(routeLayer);
+      });
+      if (way !== null) L.polyline(data.routes[way].path, { color: data.routes[way].color, weight: 5, opacity: 0.9, interactive: false }).addTo(routeLayer);
+
+      for (const s of data.stops) {
+        const size = s.color ? 14 : 10;
+        const icon = L.divIcon({ className: 'pier-icon', iconSize: [size, size] });
+        const m = L.marker([s.lat, s.lon], { icon, alt: s.name }).addTo(pierLayer);
+        m.getElement().style.background = s.color || '#4b5563';
+        m.bindTooltip(esc(s.name), { permanent: !!s.color, className: 'name', direction: 'top', offset: [0, -6] });
+      }
+      if (data.island.lat != null) {
+        L.marker([data.island.lat, data.island.lon], { icon: L.divIcon({ className: 'island-icon', iconSize: [18, 18] }), alt: data.island.name })
+          .addTo(pierLayer).bindTooltip(esc(data.island.name), { permanent: true, className: 'name', direction: 'bottom', offset: [0, 8] });
+      }
+    }
+
+    const boats = shownBoats();
+    const seen = new Set(boats.map(b => b.id));
+    for (const [id, m] of markers) if (!seen.has(id)) { m.remove(); markers.delete(id); }
+    for (const b of boats) {
+      let m = markers.get(b.id);
+      if (!m) {
+        m = L.marker([b.lat, b.lon], { zIndexOffset: 1000 }).addTo(boatLayer).bindPopup('')
+          .bindTooltip('', { permanent: true, className: 'name boat-name', direction: 'right', offset: [14, 0] });
+        markers.set(b.id, m);
+      }
+      m.setLatLng([b.lat, b.lon]).setIcon(boatIcon(b));
+      m.setTooltipContent(esc(b.vessel || `Linje ${b.line}`));
+      m.setPopupContent(boatPopup(b));
+    }
+
+    // Show the whole way of the boat to follow. A new way also takes over from
+    // a viewer who moved the map long ago on a wall screen.
+    if (fitted !== way) {
+      if (!moved || SLDisplay.kiosk) {
+        const points = way !== null ? data.routes[way].path : data.island.lat != null ? [[data.island.lat, data.island.lon]] : [];
+        if (points.length) map.fitBounds(L.latLngBounds(points), { paddingTopLeft: [34, 34], paddingBottomRight: [34, 50], maxZoom: 13, animate: false });
+      }
+      fitted = way;
+    }
+  }
+
+  // ── Text ──────────────────────────────────────────────────────────────────
+  function nowHtml() {
+    const t = currentTrip();
+    if (!t) return 'SL har inga kommande båtar här.';
+    const dot = `<span class="dot" style="background:${esc(t.color)}"></span>`;
+    const name = `<b>${esc(t.vessel || 'Båten')}</b>`;
+    const boats = shownBoats();
+    const off = data.positions === 'off' ? '<small>Livepositioner är inte påslagna på servern.</small>'
+      : data.positions === 'error' ? '<small>Kunde inte hämta båtarnas positioner just nu.</small>' : '';
+
+    if (isOut(t)) {
+      const b = boats.find(x => x.departurePlanned === t.departurePlanned && x.direction === t.way);
+      const next = b?.nextStop && b.nextStop.name !== t.to ? `Nästa brygga ${esc(b.nextStop.name)} ${clock(b.nextStop.time)}, framme` : 'Framme';
+      const position = b ? (isOld(b) ? `<small>Senaste positionen är från ${clock(b.time)}.</small>` : '')
+        : off || '<small>Båten skickar ingen position just nu.</small>';
+      return `${dot}${name} är på väg till ${esc(t.to)}. ${next} ${clock(t.arrival)}.${position}`;
+    }
+    const day = dayName(t.departure).toLowerCase();
+    const wait = countdown(t);
+    const when = `${day === 'i dag' ? '' : day + ' '}${clock(t.departure)}${wait ? ` (${wait.toLowerCase()})` : ''}`;
+    const near = boats.some(x => x.departurePlanned === t.departurePlanned && x.direction === t.way) ? '<small>Båten ligger vid bryggan.</small>'
+      : boats.some(x => !x.direction) ? '<small>En båt på samma linje syns på kartan.</small>' : '';
+    return `${dot}Nästa båt till ${esc(t.to)} går från ${esc(t.from)} <b>${when}</b>${t.vessel ? ` med ${esc(t.vessel)}` : ''}.${off || near}`;
+  }
+
+  function panelHtml() {
+    let day = '';
+    return ways.flatMap(way => data[way].map(t => ({ ...t, way })))
+      .filter(t => Date.parse(t.arrival) > Date.now())
+      .sort((a, b) => Date.parse(a.departure) - Date.parse(b.departure))
+      .map(t => {
+        const heading = dayName(t.departure);
+        const dayHtml = heading === day ? '' : `<div class="day">${esc(heading)}</div>`;
+        day = heading;
+        return `<div class="boat" data-key="${esc(t.way + t.departurePlanned)}">${dayHtml}<div class="trip${t.cancelled ? ' cancelled' : ''}">
+          <div><div class="time">${timeHtml(t.departure, t.departurePlanned)}</div><div class="count">${countdown(t)}</div></div>
+          <div><span class="label" style="background:${esc(t.color)}">${t.way === 'to' ? 'Från' : 'Till'} ${esc(t.label)}</span>
+            <div class="sub">${t.vessel ? esc(t.vessel) + ', ' : ''}framme ${clock(t.arrival)}</div>${bookingHtml(t)}</div>
+        </div></div>`;
+      }).join('') || '<div class="info-msg">SL har inga kommande båtar här.</div>';
+  }
+
+  function render() {
+    if (!data) return;
+    const name = data.island.name;
+    const title = { to: `Till ${name}`, from: `Från ${name}` }[only] || name;
+    $('island-name').textContent = title;
+    document.title = `Båtkarta ${title}`;
+    const now = nowHtml();
+    if ($('now').innerHTML !== now) $('now').innerHTML = now;
+    const open = new Set([...document.querySelectorAll('.boat details[open]')].map(d => d.closest('.boat').dataset.key));
+    $('panel-body').innerHTML = panelHtml();
+    document.querySelectorAll('.boat').forEach(b => { if (open.has(b.dataset.key)) b.querySelector('details')?.setAttribute('open', ''); });
+    draw();
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/boats/map?' + new URLSearchParams({ islandId, piers }));
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+      data = body;
+      render();
+      $('status-right').textContent = 'Uppdaterad ' + clock(Date.now());
+    } catch (e) {
+      // Keep the last boats on the map; only say so when there is nothing to show.
+      if (!data) $('now').innerHTML = `Kunde inte hämta båtar. Försöker igen om en stund.<small>${esc(e.message)}</small>`;
+      $('status-right').textContent = data ? `Kunde inte uppdatera, visar läget ${clock(data.updated)}` : 'Fel vid hämtning';
+    }
+    setTimeout(load, data && (data.positions === 'live' || data.positions === 'error') ? POLL_LIVE : POLL_IDLE);
+  }
+
+  (async () => {
+    if (!islandId || !piers) {
+      $('now').innerHTML = 'Ingen brygga är vald. <a href="/boats-setup.html" style="color:#4dd0e1">Välj brygga</a>';
+      return;
+    }
+    const config = await fetch('/api/config').then(r => r.json()).catch(() => ({}));
+    initMap(config.tileStyle);
+    await load();
+    setInterval(render, 20_000); // countdowns
+  })();
+</script>
+</body>
+</html>
