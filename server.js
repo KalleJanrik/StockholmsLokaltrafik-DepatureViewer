@@ -7,6 +7,7 @@ const fs = require('fs');
 const { createViewsStore, ownerOf, USER_KEY_RE } = require('./views-store');
 const { viewPath } = require('./public/favorites');
 const { parsePiers, getBoats } = require('./boats');
+const { boatMap, needsPositions } = require('./boat-map');
 const { departuresState, journeyState, boatsState, parseImageOptions, renderBoard } = require('./screen');
 
 const app = express();
@@ -478,6 +479,7 @@ async function fetchAllVehicles() {
         lineName,
         direction,
         routeType,
+        time: Number(v.timestamp) ? new Date(Number(v.timestamp) * 1000).toISOString() : null,
       };
     });
 
@@ -955,7 +957,7 @@ function loadBoats(islandId, rawPiers) {
     });
     const soon = [...data.to, ...data.from].some(t => Date.parse(t.departure) < Date.now() + 3 * 3600_000);
     if (!soon && !data.piers.some(p => p.failed)) entry.until = Date.now() + 600_000;
-    return { island: { id: String(islandId), name: island?.name || data.to[0]?.to || data.from[0]?.from || '' }, ...data };
+    return { island: { id: String(islandId), name: island?.name || data.to[0]?.to || data.from[0]?.from || '', lat: island?.lat ?? null, lon: island?.lon ?? null }, ...data };
   })();
   entry.promise.catch(() => { if (boatsCache.get(key) === entry) boatsCache.delete(key); });
   boatsCache.delete(key);
@@ -966,7 +968,35 @@ function loadBoats(islandId, rawPiers) {
 
 app.get('/api/boats', async (req, res) => {
   try {
-    res.json(await loadBoats(req.query.islandId, req.query.piers));
+    const data = await loadBoats(req.query.islandId, req.query.piers);
+    const plain = ({ legs, ...trip }) => trip;
+    res.json({ ...data, to: data.to.map(plain), from: data.from.map(plain) });
+  } catch (err) {
+    res.status(err.status || 502).json({ error: safeMessage(err) });
+  }
+});
+
+// ── /api/boats/map ────────────────────────────────────────────────────────────
+// The same boats with their routes and, while one is out or about to leave,
+// live positions. `positions` says whether those could be read:
+//   live | idle (no boat soon, feed not asked) | off (no Trafiklab keys) | error
+app.get('/api/boats/map', async (req, res) => {
+  try {
+    const data = await loadBoats(req.query.islandId, req.query.piers);
+    let positions = 'idle';
+    let vehicles = [];
+    // Without the static timetable a vehicle's line and type are unknown.
+    if (!TRAFIKLAB_REALTIME_KEY || !tripToLine.size) positions = 'off';
+    else if (needsPositions(data)) {
+      try {
+        vehicles = await fetchAllVehicles();
+        positions = 'live';
+      } catch (err) {
+        console.warn('[/api/boats/map]', safeMessage(err));
+        positions = 'error';
+      }
+    }
+    res.json({ ...boatMap(data, vehicles), positions });
   } catch (err) {
     res.status(err.status || 502).json({ error: safeMessage(err) });
   }
@@ -1079,3 +1109,4 @@ if (require.main === module) {
 module.exports = app;
 module.exports.safeMessage = safeMessage;
 module.exports.ownerOf = ownerOf;
+module.exports.loadGtfsDiskCache = loadGtfsDiskCache;

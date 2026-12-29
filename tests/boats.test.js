@@ -142,7 +142,7 @@ describe('HTTP', () => {
   test('/api/boats answers, shares the answer, and only asks SL for boats', async () => {
     const res = await request(app).get('/api/boats').query({ islandId: '228', piers: '8400:Dalarö' });
     expect(res.status).toBe(200);
-    expect(res.body.island).toEqual({ id: '228', name: 'Fiversätraö' });
+    expect(res.body.island).toMatchObject({ id: '228', name: 'Fiversätraö' });
     expect(res.body.to[0]).toMatchObject({ label: 'Dalarö', vessel: 'Waxholm II' });
     const trips = fetch.mock.calls.map(c => String(c[0])).filter(u => u.includes('/trips'));
     expect(trips.every(u => u.includes('incl_mot_9=true') && u.includes('incl_mot_5=false'))).toBe(true);

@@ -84,6 +84,14 @@
   </section>
 
   <section class="card">
+    <fieldset class="ways" id="shows">
+      <legend>Hur ska vyn se ut?</legend>
+      <label><input type="radio" name="show" value="" checked /> Lista</label>
+      <label><input type="radio" name="show" value="map" /> Karta med båtarna live</label>
+    </fieldset>
+  </section>
+
+  <section class="card">
     <h2><label for="view-name">Namn på vyn</label></h2>
     <input type="text" id="view-name" maxlength="80" />
     <button class="save" id="save-btn">Spara vyn</button>
@@ -152,10 +160,12 @@
     $('error').textContent = '';
   }
   const direction = () => document.querySelector('[name=direction]:checked').value;
-  const autoName = () => island ? Favs.defaultName({ type: 'boats', islandName: island.name, direction: direction() }) : '';
-  // Keep the suggested name in step with the direction until the user writes their own.
+  const show = () => document.querySelector('[name=show]:checked').value;
+  const autoName = () => island ? Favs.defaultName({ type: 'boats', islandName: island.name, direction: direction(), show: show() }) : '';
+  // Keep the suggested name in step with the choices until the user writes their own.
   let suggested = '';
   $('ways').addEventListener('change', () => suggestName());
+  $('shows').addEventListener('change', () => suggestName());
   function suggestName() {
     if (!$('view-name').value || $('view-name').value === suggested) $('view-name').value = suggested = autoName();
   }
@@ -196,12 +206,12 @@
 
   $('preview-btn').onclick = () => {
     if (($('error').textContent = problem())) return;
-    window.open('/boats.html?' + new URLSearchParams({ islandId: island.id, piers: pierString(), ...(direction() && { direction: direction() }) }), '_blank');
+    window.open((show() === 'map' ? '/boat-map.html?' : '/boats.html?') + new URLSearchParams({ islandId: island.id, piers: pierString(), ...(direction() && { direction: direction() }) }), '_blank');
   };
 
   $('save-btn').onclick = async () => {
     if (($('error').textContent = problem())) return;
-    const view = { type: 'boats', name: $('view-name').value.trim() || autoName(), islandId: island.id, islandName: island.name, piers: pierString(), direction: direction() };
+    const view = { type: 'boats', name: $('view-name').value.trim() || autoName(), islandId: island.id, islandName: island.name, piers: pierString(), direction: direction(), show: show() };
     try {
       let id = favId;
       if (favId && Favs.get(favId)) Favs.update(favId, view);
@@ -224,6 +234,7 @@
     if (fav) { $('page-title').textContent = 'Ändra båtvyn'; $('view-name').value = fav.name || ''; suggested = Favs.defaultName(fav); }
     const way = fav ? fav.direction : params.get('direction');
     if (way === 'to' || way === 'from') document.querySelector(`[name=direction][value=${way}]`).checked = true;
+    if ((fav ? fav.show : params.get('show')) === 'map') document.querySelector('[name=show][value=map]').checked = true;
     const id = fav?.islandId || params.get('islandId');
     const saved = fav?.piers || params.get('piers');
     if (saved) {

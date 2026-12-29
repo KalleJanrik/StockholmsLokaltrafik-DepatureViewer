@@ -79,6 +79,22 @@ const isCancelled = leg => [].concat(leg.realtimeStatus || []).some(s => /CANCEL
 // "Strömkajen, Stockholm"; disassembledName is sometimes just the berth number.
 const placeName = p => (p?.name || p?.disassembledName || '').split(',')[0];
 
+/** A leg as the map needs it: its way over the water and the piers it calls at. */
+function toLeg(leg) {
+  return {
+    line: leg.transportation.disassembledName,
+    vessel: leg.transportation.vesselInformation?.name || null,
+    path: leg.coords || [],
+    stops: (leg.stopSequence || []).filter(s => Array.isArray(s.coord)).map(s => ({
+      name: placeName(s),
+      lat: s.coord[0],
+      lon: s.coord[1],
+      arrival: s.arrivalTimeEstimated || s.arrivalTimePlanned || null,
+      departure: s.departureTimeEstimated || s.departureTimePlanned || null,
+    })),
+  };
+}
+
 /** One journey → one boat trip, or null if it needs anything but boats. */
 function toTrip(journey) {
   const legs = (journey.legs || []).filter(l => l.transportation?.disassembledName);
@@ -111,6 +127,7 @@ function toTrip(journey) {
     cancelled: legs.some(isCancelled),
     booking: bookingText && { text: bookingText, deadline: bookingDeadline(bookingText, departurePlanned) },
     notes,
+    legs: legs.map(toLeg), // for the map; not part of /api/boats
     firstTrip: first.transportation.properties?.RealtimeTripId || '',
     lastTrip: last.transportation.properties?.RealtimeTripId || '',
   };
