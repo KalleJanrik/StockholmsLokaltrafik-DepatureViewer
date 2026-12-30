@@ -58,8 +58,8 @@ docker compose logs -f   # first start downloads the SL GTFS zip (a minute or tw
 Health check: `http://<host>:3000/api/health`.
 
 The GTFS cache is kept in the `sl-data` volume. Don't delete it casually:
-Trafiklab limits downloads of the static feed, and the cache means it is only
-fetched about once a week.
+Trafiklab limits downloads of the static feed. The app fetches it about every
+second night, so the maps keep working when SL changes its timetable.
 
 ## 4. Add views to a dashboard
 
