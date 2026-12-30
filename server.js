@@ -159,14 +159,24 @@ async function getSites() {
 let tripToLine = new Map();
 let gtfsBuildTime = 0;
 let gtfsLoading = false;
-const GTFS_TTL      = 7 * 24 * 60 * 60 * 1000; // 7 days in-memory / on-disk
+let gtfsRetryAt = 0;
+// SL gives trips new ids when the timetable changes, so a list that is too old
+// no longer knows the vehicles in the live feed. Reading the zip keeps the
+// server busy for a while, so a refresh runs at night: every second night, or
+// at any hour once the list is three days old.
+const HOUR = 3600_000;
+const GTFS_REFRESH_AGE = 36 * HOUR;
+const GTFS_OVERDUE_AGE = 72 * HOUR;
+const GTFS_RETRY       = 6 * HOUR;  // after a failed download
 const GTFS_CACHE_FILE = path.join(DATA_DIR, '.gtfs-cache.json');
 
+/** Reads the saved list, however old: an old one still knows most vehicles.
+ *  False if there is none, or if it has no route shapes. */
 function loadGtfsDiskCache() {
   try {
     const raw  = fs.readFileSync(GTFS_CACHE_FILE, 'utf8');
     const data = JSON.parse(raw);
-    if (data.time && Date.now() - data.time < GTFS_TTL && Array.isArray(data.trips)) {
+    if (data.time && Array.isArray(data.trips)) {
       tripToLine    = new Map(data.trips);
       gtfsBuildTime = data.time;
       const routes = data.routes || {};
@@ -207,22 +217,25 @@ function parseCsvLine(line) {
   return fields;
 }
 
-async function buildStaticLookup() {
-  if (!TRAFIKLAB_STATIC_KEY) return;
-  if (Date.now() - gtfsBuildTime < GTFS_TTL && tripToLine.size > 0 && routeCache.size > 0) return;
-  if (gtfsLoading) return;
-  // Check disk cache before hitting the network (saves Trafiklab quota).
-  // Returns false if cache is old-format (no route shapes) — fall through to re-download.
-  if (loadGtfsDiskCache()) return;
-  gtfsLoading = true;
-  // Reset in case partial data was loaded from old-format cache
-  tripToLine    = new Map();
-  gtfsBuildTime = 0;
+/** Time for a new list? At startup the hour doesn't matter. */
+function gtfsRefreshDue(now = new Date(), startup = false) {
+  if (now.getTime() < gtfsRetryAt) return false;
+  if (!tripToLine.size || !routeCache.size) return true;
+  const age = now.getTime() - gtfsBuildTime;
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Stockholm', hour: 'numeric', hourCycle: 'h23' }).format(now));
+  return age > GTFS_OVERDUE_AGE || (age > GTFS_REFRESH_AGE && (startup || hour === 3));
+}
 
-  console.log('[GTFS static] Downloading SL zip (cached for 7 days)…');
+/** Downloads SL's timetable and replaces the list. The old one stays in use
+ *  until the new one is ready, and for good if this fails. */
+async function buildStaticLookup() {
+  if (!TRAFIKLAB_STATIC_KEY || gtfsLoading) return;
+  gtfsLoading = true;
+
+  console.log('[GTFS static] Downloading SL zip…');
   try {
     const unzipper = require('unzipper');
-    const r = await fetch(`https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=${TRAFIKLAB_STATIC_KEY}`);
+    const r = await fetch(`https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=${TRAFIKLAB_STATIC_KEY}`, { timeout: 5 * 60_000 });
     if (!r.ok) throw new Error(`HTTP ${r.status} — check TRAFIKLAB_STATIC_KEY has GTFS Regional access`);
 
     const buffer = await r.buffer();
@@ -268,10 +281,10 @@ async function buildStaticLookup() {
       }
     }
 
+    if (!lookup.size) throw new Error('trips.txt has no trips');
     tripToLine = lookup;
     gtfsBuildTime = Date.now();
     console.log(`[GTFS static] ${tripToLine.size} trips indexed ✓ — using exact line matching`);
-    saveGtfsDiskCache();
 
     // ── Build route shapes from shapes.txt ───────────────────────────────────
     // Collect one shape_id per line name from trips.txt (prefer direction_id 0)
@@ -334,8 +347,10 @@ async function buildStaticLookup() {
         console.warn('[GTFS static] Could not parse shapes.txt:', e.message);
       }
     }
+    saveGtfsDiskCache(); // after the shapes, which it includes
   } catch (err) {
-    console.warn(`[GTFS static] Failed: ${safeMessage(err)} — OSM proximity filter remains active`);
+    gtfsRetryAt = Date.now() + GTFS_RETRY;
+    console.warn(`[GTFS static] Failed: ${safeMessage(err)} — ${tripToLine.size ? 'keeping the previous list' : 'OSM proximity filter remains active'}`);
   } finally {
     gtfsLoading = false;
   }
@@ -1100,8 +1115,9 @@ if (require.main === module) {
     loadRouteDiskCache();
 
     if (TRAFIKLAB_STATIC_KEY) {
-      buildStaticLookup()
-        .catch(e => console.warn('[GTFS static] Error:', safeMessage(e)));
+      loadGtfsDiskCache();
+      if (gtfsRefreshDue(new Date(), true)) buildStaticLookup();
+      setInterval(() => { if (gtfsRefreshDue()) buildStaticLookup(); }, HOUR / 2);
     }
   });
 }
@@ -1109,4 +1125,4 @@ if (require.main === module) {
 module.exports = app;
 module.exports.safeMessage = safeMessage;
 module.exports.ownerOf = ownerOf;
-module.exports.loadGtfsDiskCache = loadGtfsDiskCache;
+Object.assign(module.exports, { loadGtfsDiskCache, gtfsRefreshDue, buildStaticLookup });
